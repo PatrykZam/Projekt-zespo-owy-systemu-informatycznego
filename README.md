@@ -26,6 +26,8 @@ Szczegółowy opis projektu oraz wymagania funkcjonalne i niefunkcjonalne:
 
 [Harmonogram](docs/harmonogram.md)
 
+[MOD-03 – Dokumentacja bazy danych SQLite](docs/MOD-03-Baza-Danych.md)
+
 ## Status projektu
 
 **W trakcie realizacji**
