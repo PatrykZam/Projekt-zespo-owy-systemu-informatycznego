@@ -22,7 +22,7 @@ Szczegółowy opis projektu oraz wymagania funkcjonalne i niefunkcjonalne:
 
 [Opis projektu i wymagania](docs/wymagania.md)
 
-[User Stories](docs/ORG-02-User-Stories.md)
+[User Stories](docs/User-Stories.md)
 
 [Harmonogram](docs/harmonogram.md)
 
