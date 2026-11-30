@@ -199,6 +199,8 @@ Wartość `None` w aktualizacji oznacza pozostawienie pola bez zmian; zero jest 
 Poniższy przykład pokazuje kolejność wywołań warstwy bazy danych. Jest to przykład kodu dla innych modułów, a nie osobny interfejs użytkownika.
 
 ```python
+from pathlib import Path
+
 from modules.database import (
     init_db,
     register_user,
@@ -209,11 +211,18 @@ from modules.database import (
     get_daily_goals,
 )
 
-# 1. Przygotowanie struktury bazy.
-init_db()
+# Oddzielny plik demonstracyjny – nie używamy danych aplikacji.
+demo_db = Path("calorietracker-demo.db")
+
+# 1. Przygotowanie struktury demonstracyjnej bazy.
+init_db(db_path=demo_db)
 
 # 2. Rejestracja użytkownika – zapamiętujemy zwrócone ID.
-user_id = register_user("jan_demo", "PrzykladoweHaslo123")
+user_id = register_user(
+    "jan_demo",
+    "PrzykladoweHaslo123",
+    db_path=demo_db,
+)
 
 # 3. Zapis produktu z wartościami na 100 g.
 product_id = create_product(
@@ -224,6 +233,7 @@ product_id = create_product(
     protein_g_per_100=13,
     fat_g_per_100=7,
     carbs_g_per_100=62,
+    db_path=demo_db,
 )
 
 # 4. Zapis porcji. Wpis zawiera wartości dla całych 50 g.
@@ -238,10 +248,15 @@ create_food_entry(
     protein_g=6.5,
     fat_g=3.5,
     carbs_g=31,
+    db_path=demo_db,
 )
 
 # 5. Odczyt wpisów użytkownika z wybranego dnia.
-entries = list_food_entries(user_id, consumed_on="2026-11-30")
+entries = list_food_entries(
+    user_id,
+    consumed_on="2026-11-30",
+    db_path=demo_db,
+)
 
 # 6. Zapis i odczyt dziennych celów.
 create_daily_goals(
@@ -250,11 +265,12 @@ create_daily_goals(
     protein_g=140,
     fat_g=70,
     carbs_g=250,
+    db_path=demo_db,
 )
-goals = get_daily_goals(user_id)
+goals = get_daily_goals(user_id, db_path=demo_db)
 ```
 
-Przykład zakłada pierwsze uruchomienie na czystej bazie demonstracyjnej. Ponowne wykonanie rejestracji z tą samą nazwą użytkownika zwróci błąd o zajętej nazwie.
+Przykład zapisuje dane do osobnego pliku `calorietracker-demo.db`, aby nie zmieniać właściwej bazy aplikacji. Uruchom go pierwszy raz na nowym pliku; ponowne wykonanie rejestracji z tą samą nazwą użytkownika zwróci błąd o zajętej nazwie. Przed kolejną próbą można użyć nowej nazwy użytkownika albo usunąć wyłącznie plik demonstracyjny.
 
 ## 8. Uruchomienie modułu
 
