@@ -28,7 +28,7 @@ def _save_result_to_diary(wynik, consumed_on):
 
     matching_product = next(
         (
-            product for product in list_products(user_id, search=wynik["nazwa"])
+            product for product in list_products(user_id)
             if product["name"].casefold() == wynik["nazwa"].casefold()
             and product["reference_unit"] == reference_unit
         ),
@@ -126,7 +126,23 @@ def show_calculator():
                     value=date.today(),
                     key="mod02_data_spozycia",
                 )
-                if st.button(
+                save_signature = (
+                    wynik["nazwa"],
+                    wynik["ilosc"],
+                    wynik["jednostka"],
+                    wynik["kcal"],
+                    wynik["bialko"],
+                    wynik["tluszcze"],
+                    wynik["weglowodany"],
+                    consumed_on.isoformat(),
+                    st.session_state.get("user_id"),
+                )
+                if st.session_state.get("mod02_saved_signature") == save_signature:
+                    st.success(
+                        "Ta porcja została już zapisana. Znajdziesz ją w zakładce "
+                        "„Dziennik żywieniowy”."
+                    )
+                elif st.button(
                     "💾 Zapisz produkt w dzienniku",
                     type="primary",
                     use_container_width=True,
@@ -135,16 +151,11 @@ def show_calculator():
                     try:
                         entry_id = _save_result_to_diary(wynik, consumed_on)
                         st.session_state["mod02_saved_entry_id"] = entry_id
+                        st.session_state["mod02_saved_signature"] = save_signature
                         st.success("Produkt i porcja zostały zapisane w bazie danych.")
                         st.rerun()
                     except (ValueError, sqlite3.Error) as error:
                         st.error(f"Nie udało się zapisać produktu: {error}")
-
-                if st.session_state.get("mod02_saved_entry_id"):
-                    st.success(
-                        "Ostatni wynik został zapisany. Znajdziesz go w zakładce "
-                        "„Dziennik żywieniowy”."
-                    )
             else:
                 st.info(
                     "Tryb gościa: obliczenia są dostępne bez konta, ale zapisywanie "
