@@ -191,9 +191,19 @@ def _style():
             background: #0f766e !important;
             border-color: #0f766e !important;
         }
-        .st-key-mod02_formularz [data-testid="stRadio"] input:checked + div {
+        /* Streamlit/BaseWeb: radio ma osobny rysowany okrag i srodek. */
+        .st-key-mod02_formularz [data-testid="stRadio"] input,
+        .st-key-mod02_formularz [data-testid="stRadio"] input[type="radio"] {
+            accent-color: #0d9488 !important;
+        }
+        .st-key-mod02_formularz [data-testid="stRadio"] label[data-baseweb="radio"]:has(input:checked) > div:first-child,
+        .st-key-mod02_formularz [data-testid="stRadio"] label[data-baseweb="radio"] input:checked + div,
+        .st-key-mod02_formularz [data-testid="stRadio"] [role="radio"][aria-checked="true"] > div:first-child {
+            background-color: #0d9488 !important;
             border-color: #0d9488 !important;
-            background: #0d9488 !important;
+        }
+        .st-key-mod02_formularz [data-testid="stRadio"] label[data-baseweb="radio"]:has(input:checked) > div:first-child > div {
+            background-color: white !important;
         }
         /* Trzy proste kafle wyboru sposobu dodawania produktu. */
         .st-key-mod02_source [data-testid="stButton"] button {
