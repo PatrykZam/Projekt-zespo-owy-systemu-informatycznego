@@ -169,6 +169,7 @@ def show_calculator():
                     st.session_state["mod02_widok"] = "formularz"
                     st.session_state["mod02_przywroc_edycje"] = True
                     st.session_state.pop("mod02_saved_entry_id", None)
+                    st.session_state.pop("mod02_saved_signature", None)
                     st.rerun()
 
             with nowy:
@@ -182,6 +183,7 @@ def show_calculator():
                     st.session_state.pop("mod02_draft", None)
                     st.session_state.pop("mod02_przywroc_edycje", None)
                     st.session_state.pop("mod02_saved_entry_id", None)
+                    st.session_state.pop("mod02_saved_signature", None)
                     for klucz in [
                         "mod02_podstawa", "mod02_jednostka", "mod02_nazwa",
                         "mod02_kcal", "mod02_bialko", "mod02_tluszcze",
@@ -285,6 +287,7 @@ def show_calculator():
                     f"mod02_ilosc_{jednostka}": ilosc,
                 }
                 st.session_state.pop("mod02_saved_entry_id", None)
+                st.session_state.pop("mod02_saved_signature", None)
                 st.session_state["mod02_widok"] = "wynik"
                 st.rerun()
             except ValueError as error:
