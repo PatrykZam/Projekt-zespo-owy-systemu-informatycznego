@@ -255,16 +255,24 @@ def show_calculator():
                         unsafe_allow_html=True,
                     )
 
-                    podstawa = st.radio(
-                        "Wartości z etykiety dotyczą",
-                        ["100 g", "100 ml"],
-                        horizontal=True,
-                        key="mod02_podstawa",
-                        on_change=wyczysc_wynik,
-                    )
+                    opcja, wybrana_jednostka = st.columns([1.5, 1], gap="small")
+                    with opcja:
+                        podstawa = st.radio(
+                            "Wartości z etykiety dotyczą",
+                            ["100 g", "100 ml"],
+                            horizontal=True,
+                            key="mod02_podstawa",
+                            on_change=wyczysc_wynik,
+                        )
                     jednostki = ["g", "kg"] if podstawa == "100 g" else ["ml", "l"]
                     if st.session_state.get("mod02_jednostka") not in jednostki:
                         st.session_state["mod02_jednostka"] = jednostki[0]
+                    with wybrana_jednostka:
+                        jednostka = st.selectbox(
+                            "Jednostka porcji", jednostki,
+                            key="mod02_jednostka",
+                            on_change=wyczysc_wynik,
+                        )
 
                     with st.form("mod02_form"):
                         nazwa = st.text_input(
@@ -293,23 +301,16 @@ def show_calculator():
                                 format="%.2f", key="mod02_weglowodany",
                             )
 
-                        p1, p2 = st.columns([1.6, 1], gap="small")
-                        with p2:
-                            jednostka = st.selectbox(
-                                "Jednostka",
-                                jednostki,
-                                key="mod02_jednostka",
+                        ilosc_key = f"mod02_ilosc_{jednostka}"
+                        if ilosc_key not in st.session_state:
+                            st.session_state[ilosc_key] = (
+                                100.0 if jednostka in ["g", "ml"] else 0.1
                             )
-                        with p1:
-                            ilosc_key = f"mod02_ilosc_{jednostka}"
-                            if ilosc_key not in st.session_state:
-                                st.session_state[ilosc_key] = (
-                                    100.0 if jednostka in ["g", "ml"] else 0.1
-                                )
-                            ilosc = st.number_input(
-                                "Wielkość porcji", min_value=0.01,
-                                step=0.1, format="%.2f", key=ilosc_key,
-                            )
+                        ilosc = st.number_input(
+                            f"Wielkość porcji ({jednostka})",
+                            min_value=0.01, step=0.1, format="%.2f",
+                            key=ilosc_key,
+                        )
 
                         oblicz = st.form_submit_button(
                             "Oblicz porcję", type="primary",
