@@ -36,12 +36,16 @@ Z głównego folderu repozytorium:
 
 ```bash
 python -m pip install -r modules/requirements.txt
-streamlit run modules/app.py
+python -m streamlit run modules/app.py
+
+Na Windows możesz również uruchomić plik `Uruchom_CalorieTracker.bat`, który tworzy środowisko `.venv`, instaluje zależności i startuje aplikację.
 ```
 
 Przy pierwszym uruchomieniu aplikacja automatycznie utworzy plik `calorietracker.db` w głównym folderze projektu. Plik bazy jest lokalny i nie jest dodawany do repozytorium.
 
 Po zalogowaniu można zapisywać porcje z kalkulatora do dziennika, przeglądać podsumowania i ustawiać cele żywieniowe.
+
+Testy bazy danych i obliczeń uruchomisz poleceniem `python -m unittest discover -s tests -v`.
 
 ## Status projektu
 
