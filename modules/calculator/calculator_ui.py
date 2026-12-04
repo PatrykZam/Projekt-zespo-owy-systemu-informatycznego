@@ -21,33 +21,88 @@ def show_calculator():
         for klucz, wartosc in st.session_state.get("mod02_draft", {}).items():
             st.session_state[klucz] = wartosc
 
+    # Styl dotyczy tylko kalkulatora - nie zmienia widokow innych modulow.
     st.markdown("""
         <style>
+        @keyframes ct-mark-entrance {
+            from { opacity: 0; transform: translateY(8px) scale(.93); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        @keyframes ct-mark-breathe {
+            0%, 100% { box-shadow: 0 7px 22px rgba(13, 144, 95, .19); }
+            50% { box-shadow: 0 9px 28px rgba(13, 144, 95, .32); }
+        }
+        .ct-hero {
+            padding: 22px 24px;
+            border: 1px solid rgba(73, 159, 119, .23);
+            border-radius: 22px;
+            background: linear-gradient(125deg, rgba(28, 155, 101, .12), rgba(54, 118, 188, .055));
+            margin: 8px 0 20px;
+        }
+        .ct-hero-top { display: flex; align-items: center; gap: 16px; }
+        .ct-mark {
+            width: 58px; height: 58px; flex-shrink: 0;
+            border-radius: 18px;
+            display: flex; align-items: center; justify-content: center;
+            color: #fff; font-size: 19px; font-weight: 850; letter-spacing: -1px;
+            background: linear-gradient(140deg, #117c55, #3acc91);
+            animation: ct-mark-entrance .55s ease-out both,
+                       ct-mark-breathe 3s ease-in-out .55s infinite;
+        }
+        .ct-eyebrow { font-size: .73rem; font-weight: 750; letter-spacing: .13em; color: #16835d; }
+        .ct-heading { font-size: clamp(1.35rem, 3.5vw, 2rem); font-weight: 800; line-height: 1.16; margin: 4px 0 0; }
+        .ct-description { font-size: .95rem; line-height: 1.55; opacity: .8; margin: 14px 0 0; max-width: 62ch; }
         .st-key-mod02_formularz [data-testid="stForm"] {
-            border: 1px solid rgba(110, 180, 140, 0.25);
+            border: 1px solid rgba(110, 180, 140, .25);
             border-radius: 18px;
             padding: 24px;
+            background: rgba(91, 156, 123, .035);
         }
-
         .st-key-mod02_wyniki [data-testid="stMetric"] {
-            background: rgba(70, 150, 110, 0.10);
-            border: 1px solid rgba(110, 180, 140, 0.20);
-            border-radius: 15px;
+            background: rgba(70, 150, 110, .085);
+            border: 1px solid rgba(110, 180, 140, .22);
+            border-radius: 16px;
             padding: 18px;
         }
-
         .st-key-mod02_wyniki [data-testid="stMetricValue"] {
-            font-weight: 700;
+            font-weight: 750;
+        }
+        .st-key-mod02_energia [data-testid="stMetric"] {
+            background: linear-gradient(125deg, rgba(35, 169, 105, .17), rgba(35, 169, 105, .07));
+            border-color: rgba(35, 169, 105, .35);
+            padding: 22px;
+        }
+        .st-key-mod02_energia [data-testid="stMetricValue"] {
+            font-size: clamp(1.9rem, 4vw, 2.5rem);
+        }
+        @media (max-width: 640px) {
+            .ct-hero { padding: 17px; border-radius: 17px; margin-top: 2px; }
+            .ct-hero-top { gap: 11px; }
+            .ct-mark { width: 46px; height: 46px; border-radius: 14px; font-size: 16px; }
+            .ct-description { font-size: .87rem; margin-top: 11px; }
+            .st-key-mod02_formularz [data-testid="stForm"] { padding: 14px; }
+            .st-key-mod02_wyniki [data-testid="stMetric"] { padding: 12px; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .ct-mark { animation: none !important; }
         }
         </style>
     """, unsafe_allow_html=True)
 
-    st.caption("CALORIETRACKER  /  MOD-02")
-    st.title("🥗 Kalkulator wartości odżywczych")
-    st.write(
-        "Przepisz wartości z etykiety i sprawdź, "
-        "ile kalorii oraz makroskładników zawiera Twoja porcja."
-    )
+    # Lekki, animowany znak CT. Bez zewnetrznych bibliotek i JavaScript.
+    st.markdown("""
+        <section class="ct-hero" aria-label="Kalkulator CalorieTracker">
+          <div class="ct-hero-top">
+            <div class="ct-mark" aria-hidden="true">CT</div>
+            <div>
+              <div class="ct-eyebrow">CALORIETRACKER / KALKULATOR</div>
+              <div class="ct-heading">Policz swoją porcję</div>
+            </div>
+          </div>
+          <p class="ct-description">Wpisz wartości z etykiety, ustaw wielkość porcji
+          i od razu zobacz kalorie oraz makroskładniki.</p>
+        </section>
+    """, unsafe_allow_html=True)
 
     # Na telefonie i komputerze wynik ma własny widok,
     # zamiast pojawiać się pod długim formularzem.
@@ -58,16 +113,18 @@ def show_calculator():
         wynik = st.session_state["mod02_wynik"]
 
         with st.container(key="mod02_wyniki"):
+            st.caption("GOTOWE / WARTOŚCI TWOJEJ PORCJI")
             st.subheader(wynik["nazwa"])
             st.caption(
                 f"Wartości dla porcji: {formatuj(wynik['ilosc'])} "
                 f"{wynik['jednostka']}"
             )
 
-            st.metric(
-                "🔥 Łączna energia",
-                f"{formatuj(wynik['kcal'])} kcal"
-            )
+            with st.container(key="mod02_energia"):
+                st.metric(
+                    "🔥 Kalorie w porcji",
+                    f"{formatuj(wynik['kcal'])} kcal"
+                )
 
             kol1, kol2, kol3 = st.columns(3)
             with kol1:
@@ -80,6 +137,7 @@ def show_calculator():
                     f"{formatuj(wynik['weglowodany'])} g"
                 )
 
+            st.caption("Wszystkie wartości dotyczą wybranej porcji, nie 100 g/ml.")
             st.divider()
             edycja, nowy = st.columns(2)
 
@@ -117,7 +175,7 @@ def show_calculator():
         return
 
     with st.container(key="mod02_formularz"):
-        st.subheader("📦 Dane produktu")
+        st.subheader("1. Dane produktu")
 
         podstawa = st.radio(
             "Wartości na etykiecie podane dla:",
@@ -127,7 +185,7 @@ def show_calculator():
             on_change=wyczysc_wynik
         )
 
-        st.subheader("⚖️ Wielkość porcji")
+        st.subheader("2. Wielkość porcji")
 
         if podstawa == "100 g":
             jednostki = ["g", "kg"]
@@ -144,11 +202,11 @@ def show_calculator():
         with st.form("mod02_form"):
             nazwa = st.text_input(
                 "Nazwa produktu",
-                placeholder="Np. Skyr naturalny",
+                placeholder="Np. Skyr pitny waniliowy",
                 key="mod02_nazwa"
             )
 
-            st.caption(f"Wartości odżywcze na {podstawa}")
+            st.caption(f"Przepisz wartości z etykiety na {podstawa}")
 
             col1, col2 = st.columns(2)
 
@@ -201,7 +259,7 @@ def show_calculator():
             )
 
             oblicz = st.form_submit_button(
-                "🧮 Oblicz wartości odżywcze",
+                "Oblicz moją porcję →",
                 type="primary",
                 use_container_width=True
             )
