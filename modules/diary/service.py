@@ -6,8 +6,7 @@ from uuid import uuid4
 
 import streamlit as st
 
-# Próba importu funkcji z MOD-03 (jeśli są już gotowe w projekcie).
-# Jeśli MOD-03 jeszcze nie ma tych funkcji, moduł użyje bezpiecznego fallbacku w session_state.
+
 try:
     from modules.database import (  # type: ignore
         db_add_diary_entry,
