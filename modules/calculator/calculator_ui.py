@@ -153,6 +153,86 @@ def _style():
             .st-key-mod02_layout_wynik .st-key-mod02_formularz { display: none !important; }
             .st-key-mod02_layout_formularz .st-key-mod02_wyniki { display: none !important; }
         }
+
+        /* Wyrownanie paneli w widoku desktop i brak pozornych paskow postepu. */
+        @media (min-width: 641px) {
+            .st-key-mod02_formularz, .st-key-mod02_wyniki {
+                min-height: 590px;
+                box-sizing: border-box;
+            }
+        }
+        .ct-macro-list { grid-template-columns: repeat(3, minmax(0,1fr)); gap: 9px; }
+        .ct-macro {
+            min-width: 0;
+            display: block;
+            padding: 14px 12px;
+            border: 1px solid rgba(126,142,159,.16);
+            background: rgba(130,146,160,.045);
+        }
+        .ct-macro-name { font-size: .79rem; white-space: nowrap; }
+        .ct-macro-name:before { width: 8px; height: 8px; margin-right: 6px; vertical-align: 1px; }
+        .ct-macro-value { font-size: 1.27rem; margin-top: 11px; }
+        .ct-macro-line { display: none; }
+        .ct-calories {
+            background: linear-gradient(115deg, rgba(13,148,136,.17), rgba(37,99,235,.10));
+            border-color: rgba(13,148,136,.2);
+        }
+        /* Streamlit ma w ustawieniach domyslny czerwony akcent.
+           Ujednolicamy podstawowe przyciski niezaleznie od motywu uzytkownika. */
+        .stApp button[data-testid^="stBaseButton-primary"],
+        .stApp [data-testid="stFormSubmitButton"] button {
+            background: #0d9488 !important;
+            border-color: #0d9488 !important;
+            color: white !important;
+            box-shadow: none !important;
+        }
+        .stApp button[data-testid^="stBaseButton-primary"]:hover,
+        .stApp [data-testid="stFormSubmitButton"] button:hover {
+            background: #0f766e !important;
+            border-color: #0f766e !important;
+        }
+        .st-key-mod02_formularz [data-testid="stRadio"] input:checked + div {
+            border-color: #0d9488 !important;
+            background: #0d9488 !important;
+        }
+        /* Trzy proste kafle wyboru sposobu dodawania produktu. */
+        .st-key-mod02_source [data-testid="stButton"] button {
+            width: 100%;
+            min-height: 66px;
+            background: rgba(130,146,160,.035);
+            border: 1px solid rgba(126,142,159,.22);
+            border-radius: 14px;
+            color: inherit;
+            font-size: .9rem;
+            font-weight: 650;
+            padding: 10px 6px;
+        }
+        .st-key-mod02_source [data-testid="stButton"] button:hover {
+            border-color: rgba(13,148,136,.6);
+            color: inherit;
+        }
+        .st-key-mod02_source [class*="st-key-mod02_mode_active"] button {
+            background: rgba(13,148,136,.11) !important;
+            border-color: rgba(13,148,136,.65) !important;
+            color: inherit !important;
+        }
+        @media (min-width: 641px) and (max-width: 950px) {
+            .ct-macro-list { grid-template-columns: 1fr; }
+        }
+        @media (max-width: 640px) {
+            .st-key-mod02_source [data-testid="stButton"] button {
+                min-height: 53px;
+                font-size: .78rem;
+                padding: 8px 4px;
+            }
+            .ct-macro-list { grid-template-columns: 1fr; }
+            .ct-macro {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+            }
+            .ct-macro-value { margin-top: 0; font-size: 1.15rem; }
+        }
         </style>
     """, unsafe_allow_html=True)
 
@@ -192,17 +272,14 @@ def _wynik():
                 <div class="ct-macro ct-protein">
                     <div class="ct-macro-name">Białko</div>
                     <div class="ct-macro-value">{formatuj(wynik['bialko'])} g</div>
-                    <div class="ct-macro-line"></div>
                 </div>
                 <div class="ct-macro ct-fat">
                     <div class="ct-macro-name">Tłuszcze</div>
                     <div class="ct-macro-value">{formatuj(wynik['tluszcze'])} g</div>
-                    <div class="ct-macro-line"></div>
                 </div>
                 <div class="ct-macro ct-carbs">
                     <div class="ct-macro-name">Węglowodany</div>
                     <div class="ct-macro-value">{formatuj(wynik['weglowodany'])} g</div>
-                    <div class="ct-macro-line"></div>
                 </div>
             </div>
         """, unsafe_allow_html=True)
@@ -238,13 +315,31 @@ def show_calculator():
         </div>
     """, unsafe_allow_html=True)
 
-    # Nowe tryby nie udają działających funkcji. Po integracji MOD-03 będzie tu
-    # wyszukiwanie zapisanych produktów, a potem OCR etykiet.
+    # Trzy sposoby dodawania. Baza i skan sa przygotowane jako widoki informacyjne.
+    if "mod02_source" not in st.session_state:
+        st.session_state["mod02_source"] = "etykieta"
+
+    with st.container(key="mod02_source"):
+        kolumny = st.columns(3, gap="small")
+        for kolumna, kod, etykieta in zip(
+            kolumny,
+            ("etykieta", "baza", "skan"),
+            ("✍️ Z etykiety", "📚 Z zapisanych", "📷 Skan etykiety"),
+        ):
+            with kolumna:
+                aktywny = st.session_state["mod02_source"] == kod
+                with st.container(key=f"mod02_mode_{'active' if aktywny else 'other'}_{kod}"):
+                    if st.button(
+                        etykieta,
+                        key=f"mod02_switch_{kod}",
+                        use_container_width=True,
+                    ):
+                        st.session_state["mod02_source"] = kod
+                        st.session_state["mod02_widok"] = "formularz"
+                        st.rerun()
+
     with st.container(key=f"mod02_layout_{st.session_state['mod02_widok']}"):
-        z_etykiety, z_bazy, skan = st.tabs(
-            ["Z etykiety", "Z zapisanych", "Skan etykiety"]
-        )
-        with z_etykiety:
+        if st.session_state["mod02_source"] == "etykieta":
             lewa, prawa = st.columns([1.08, .92], gap="large", vertical_alignment="top")
 
             with lewa:
@@ -353,13 +448,13 @@ def show_calculator():
             with prawa:
                 _wynik()
 
-        with z_bazy:
+        elif st.session_state["mod02_source"] == "baza":
             st.info(
                 "Wyszukiwanie zapisanych produktów podłączymy po integracji "
                 "katalogu użytkownika z SQLite. Na razie możesz korzystać "
                 "z ręcznego kalkulatora."
             )
-        with skan:
+        else:
             st.info(
                 "Skanowanie etykiet planujemy dodać w kolejnym etapie. "
                 "Ta funkcja jeszcze nie rozpoznaje zdjęć."
