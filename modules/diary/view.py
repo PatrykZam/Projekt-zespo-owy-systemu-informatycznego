@@ -14,6 +14,7 @@ from .service import (
     get_daily_goals,
     get_diary_entries,
     get_history_summaries,
+    save_calculator_entry,
     save_daily_goals,
     save_diary_entry,
     update_diary_entry,
@@ -42,6 +43,13 @@ def _calculator_result() -> dict[str, Any] | None:
         "protein": float(result["bialko"]),
         "fat": float(result["tluszcze"]),
         "carbs": float(result["weglowodany"]),
+        "reference_unit": "g" if result.get("podstawa") == "100 g" else "ml",
+        "nutrition_per_100": {
+            "kcal": float(result.get("wartosci_na_100", {}).get("kcal", 0.0)),
+            "protein_g": float(result.get("wartosci_na_100", {}).get("bialko", 0.0)),
+            "fat_g": float(result.get("wartosci_na_100", {}).get("tluszcze", 0.0)),
+            "carbs_g": float(result.get("wartosci_na_100", {}).get("weglowodany", 0.0)),
+        },
     }
 
 
@@ -166,24 +174,41 @@ def _render_add_entry_form(selected_date: date, user_id: int) -> None:
                 return
 
             try:
-                saved_entry = save_diary_entry(
-                    entry_date=selected_date,
-                    product_name=product_name,
-                    amount=amount,
-                    unit=unit,
-                    calories=calories,
-                    protein=protein,
-                    fat=fat,
-                    carbs=carbs,
-                    user_id=user_id,
-                )
                 if use_calc and calculator_result:
+                    result_to_save = {
+                        **calculator_result,
+                        "product_name": product_name.strip(),
+                        "amount": amount,
+                        "unit": unit,
+                        "calories": calories,
+                        "protein": protein,
+                        "fat": fat,
+                        "carbs": carbs,
+                    }
+                    saved_entry = save_calculator_entry(
+                        result=result_to_save,
+                        entry_date=selected_date,
+                        user_id=user_id,
+                    )
                     signature = _calculator_save_signature(calculator_result, selected_date, user_id)
                     st.session_state["mod02_saved_signature"] = signature
                     st.session_state["mod02_saved_entry_id"] = saved_entry["id"]
+                    st.session_state["mod02_use_calculator_result"] = False
+                else:
+                    saved_entry = save_diary_entry(
+                        entry_date=selected_date,
+                        product_name=product_name,
+                        amount=amount,
+                        unit=unit,
+                        calories=calories,
+                        protein=protein,
+                        fat=fat,
+                        carbs=carbs,
+                        user_id=user_id,
+                    )
                 st.success(f"Dodano „{product_name.strip()}” do dnia {selected_date.isoformat()}.")
                 st.rerun()
-            except (ValueError, sqlite3.Error) as error:
+            except (ValueError, sqlite3.Error, RuntimeError) as error:
                 st.error(f"Nie udało się zapisać wpisu w bazie danych: {error}")
 
 
