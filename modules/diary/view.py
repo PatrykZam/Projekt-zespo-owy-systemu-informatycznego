@@ -86,8 +86,15 @@ def _render_add_entry_form(selected_date: date, user_id: int) -> None:
     st.subheader("Dodaj wpis do dziennika")
 
     calculator_result = _calculator_result()
-    use_calc = False
+    already_saved = False
     if calculator_result:
+        expected_signature = _calculator_save_signature(calculator_result, selected_date, user_id)
+        already_saved = st.session_state.get("mod02_saved_signature") == expected_signature
+        if already_saved:
+            st.success("Ta porcja została już zapisana w dzienniku. Możesz dodać osobny wpis ręcznie.")
+
+    use_calc = False
+    if calculator_result and not already_saved:
         st.info("Wykryto ostatni wynik MOD-02. Możesz przenieść go do dziennika bez ponownego wpisywania wartości.")
         use_calc = st.checkbox(
             f'Użyj wyniku kalkulatora: {calculator_result["product_name"]} '
@@ -96,14 +103,7 @@ def _render_add_entry_form(selected_date: date, user_id: int) -> None:
             key="mod04_use_calculator_result",
         )
 
-    already_saved = False
-    if calculator_result:
-        expected_signature = _calculator_save_signature(calculator_result, selected_date, user_id)
-        already_saved = st.session_state.get("mod02_saved_signature") == expected_signature
-        if already_saved:
-            st.success("Ta porcja została już zapisana przez kalkulator. Nie dodawaj jej ponownie.")
-
-    defaults = calculator_result if use_calc and calculator_result and not already_saved else {
+    defaults = calculator_result if use_calc and calculator_result else {
         "product_name": "",
         "amount": 100.0,
         "unit": "g",
@@ -112,7 +112,7 @@ def _render_add_entry_form(selected_date: date, user_id: int) -> None:
         "fat": 0.0,
         "carbs": 0.0,
     }
-    suffix = "calculator" if use_calc and calculator_result and not already_saved else "manual"
+    suffix = "calculator" if use_calc and calculator_result else "manual"
     units = ["g", "kg", "ml", "l"]
     unit_index = units.index(defaults["unit"]) if defaults["unit"] in units else 0
 
