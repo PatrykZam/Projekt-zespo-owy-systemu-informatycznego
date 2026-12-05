@@ -260,7 +260,8 @@ def save_daily_goals(goals: dict[str, float], user_id: int) -> None:
 
 def get_history_summaries(
     days_back: int = 14,
-    user_id: int | None = None,
+    *,
+    user_id: int,
 ) -> list[dict[str, Any]]:
     """Return daily summaries from SQLite for the requested recent date range."""
     uid = _validate_user_id(user_id)
