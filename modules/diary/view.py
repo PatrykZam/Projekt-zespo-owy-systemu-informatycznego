@@ -420,6 +420,12 @@ def _render_goals_and_summary(selected_date: date, user_id: int) -> None:
                     st.error(f"Nie udało się zapisać celów: {error}")
 
 
+def _select_history_date(selected_day: date) -> None:
+    """Update both the selected date and the keyed Streamlit date widget."""
+    st.session_state["mod04_selected_date"] = selected_day
+    st.session_state["mod04_date_picker"] = selected_day
+
+
 def _render_history_tab(user_id: int) -> None:
     st.subheader("Historia poprzednich dni")
     days_range = st.selectbox(
@@ -452,9 +458,12 @@ def _render_history_tab(user_id: int) -> None:
     for index, row in enumerate(history[:5]):
         with quick_columns[index]:
             label = "Dzisiaj" if row["date"] == date.today() else row["date_str"][5:]
-            if st.button(label, key=f"mod04_history_jump_{row['date_str']}"):
-                st.session_state["mod04_selected_date"] = row["date"]
-                st.rerun()
+            st.button(
+                label,
+                key=f"mod04_history_jump_{row['date_str']}",
+                on_click=_select_history_date,
+                args=(row["date"],),
+            )
 
 
 def render_diary_module(user_id: int) -> None:
