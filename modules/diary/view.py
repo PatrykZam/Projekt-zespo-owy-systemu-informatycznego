@@ -41,6 +41,8 @@ def _calculator_result() -> dict[str, Any] | None:
     if unit not in ("g", "kg", "ml", "l"):
         return None
 
+    if result["podstawa"] not in ("100 g", "100 ml"):
+        return None
     reference_unit = "g" if result["podstawa"] == "100 g" else "ml"
     nutrition = result["wartosci_na_100"]
     nutrition_keys = ("kcal", "bialko", "tluszcze", "weglowodany")
@@ -138,6 +140,7 @@ def _render_add_entry_form(selected_date: date, user_id: int) -> None:
                 value=defaults["product_name"],
                 key=f"mod04_product_name_{suffix}",
                 placeholder="np. Skyr pitny",
+                disabled=use_calc,
             )
         with col2:
             amount = st.number_input(
@@ -146,6 +149,7 @@ def _render_add_entry_form(selected_date: date, user_id: int) -> None:
                 value=max(0.1, float(defaults["amount"])),
                 step=10.0,
                 key=f"mod04_amount_{suffix}",
+                disabled=use_calc,
             )
         with col3:
             unit = st.selectbox(
@@ -153,6 +157,7 @@ def _render_add_entry_form(selected_date: date, user_id: int) -> None:
                 options=units,
                 index=unit_index,
                 key=f"mod04_unit_{suffix}",
+                disabled=use_calc,
             )
 
         col4, col5, col6, col7 = st.columns(4)
@@ -161,24 +166,28 @@ def _render_add_entry_form(selected_date: date, user_id: int) -> None:
                 "Kalorie (kcal)", min_value=0.0,
                 value=max(0.0, float(defaults["calories"])), step=10.0,
                 key=f"mod04_calories_{suffix}",
+                disabled=use_calc,
             )
         with col5:
             protein = st.number_input(
                 "Białko (g)", min_value=0.0,
                 value=max(0.0, float(defaults["protein"])), step=1.0,
                 key=f"mod04_protein_{suffix}",
+                disabled=use_calc,
             )
         with col6:
             fat = st.number_input(
                 "Tłuszcze (g)", min_value=0.0,
                 value=max(0.0, float(defaults["fat"])), step=1.0,
                 key=f"mod04_fat_{suffix}",
+                disabled=use_calc,
             )
         with col7:
             carbs = st.number_input(
                 "Węglowodany (g)", min_value=0.0,
                 value=max(0.0, float(defaults["carbs"])), step=1.0,
                 key=f"mod04_carbs_{suffix}",
+                disabled=use_calc,
             )
 
         submitted = st.form_submit_button("Zapisz w dzienniku", type="primary")
