@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import date, timedelta
+from datetime import date
 from typing import Any
 
 import streamlit as st
@@ -124,7 +124,10 @@ def _render_add_entry_form(selected_date: date, user_id: int) -> None:
         "carbs": 0.0,
     }
     suffix = "calculator" if use_calc and calculator_result else "manual"
-    units = ["g", "kg", "ml", "l"]
+    if use_calc and calculator_result:
+        units = ["g", "kg"] if calculator_result["reference_unit"] == "g" else ["ml", "l"]
+    else:
+        units = ["g", "kg", "ml", "l"]
     unit_index = units.index(defaults["unit"]) if defaults["unit"] in units else 0
 
     with st.form(f"mod04_add_entry_form_{suffix}", clear_on_submit=True):
