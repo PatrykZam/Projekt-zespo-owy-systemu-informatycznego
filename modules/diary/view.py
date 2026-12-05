@@ -22,17 +22,29 @@ from .service import (
 
 
 def _calculator_result() -> dict[str, Any] | None:
-    """Adapt MOD-02's mod02_wynik structure to the MOD-04 form structure."""
+    """Adapt the complete MOD-02 result, including nutrition per 100 g/ml."""
     result = st.session_state.get("mod02_wynik")
     if not isinstance(result, dict):
         return None
 
-    required = ("nazwa", "ilosc", "jednostka", "kcal", "bialko", "tluszcze", "weglowodany")
+    required = (
+        "nazwa", "ilosc", "jednostka", "podstawa",
+        "kcal", "bialko", "tluszcze", "weglowodany",
+        "wartosci_na_100",
+    )
     if any(key not in result for key in required):
+        return None
+    if not isinstance(result["wartosci_na_100"], dict):
         return None
 
     unit = str(result["jednostka"])
     if unit not in ("g", "kg", "ml", "l"):
+        return None
+
+    reference_unit = "g" if result["podstawa"] == "100 g" else "ml"
+    nutrition = result["wartosci_na_100"]
+    nutrition_keys = ("kcal", "bialko", "tluszcze", "weglowodany")
+    if any(key not in nutrition for key in nutrition_keys):
         return None
 
     return {
@@ -43,15 +55,14 @@ def _calculator_result() -> dict[str, Any] | None:
         "protein": float(result["bialko"]),
         "fat": float(result["tluszcze"]),
         "carbs": float(result["weglowodany"]),
-        "reference_unit": "g" if result.get("podstawa") == "100 g" else "ml",
+        "reference_unit": reference_unit,
         "nutrition_per_100": {
-            "kcal": float(result.get("wartosci_na_100", {}).get("kcal", 0.0)),
-            "protein_g": float(result.get("wartosci_na_100", {}).get("bialko", 0.0)),
-            "fat_g": float(result.get("wartosci_na_100", {}).get("tluszcze", 0.0)),
-            "carbs_g": float(result.get("wartosci_na_100", {}).get("weglowodany", 0.0)),
+            "kcal": float(nutrition["kcal"]),
+            "protein_g": float(nutrition["bialko"]),
+            "fat_g": float(nutrition["tluszcze"]),
+            "carbs_g": float(nutrition["weglowodany"]),
         },
     }
-
 
 def _calculator_save_signature(result: dict[str, Any], selected_date: date, user_id: int) -> tuple:
     """Use the same signature as MOD-02 to avoid saving an already-saved portion twice."""
@@ -384,7 +395,7 @@ def _render_goals_and_summary(selected_date: date, user_id: int) -> None:
                     )
                     st.success("Cele zostały zapisane w bazie danych.")
                     st.rerun()
-                except (ValueError, sqlite3.Error) as error:
+                except (ValueError, RuntimeError, sqlite3.Error) as error:
                     st.error(f"Nie udało się zapisać celów: {error}")
 
 
