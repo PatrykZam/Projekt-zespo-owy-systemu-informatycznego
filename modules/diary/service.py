@@ -15,6 +15,9 @@ from modules.database import (
     delete_food_entry,
     get_daily_goals as db_get_daily_goals,
     list_food_entries,
+    list_products,
+    create_product,
+    update_product,
     update_daily_goals,
     update_food_entry,
 )
@@ -103,6 +106,64 @@ def save_diary_entry(
         "fat": float(fat),
         "carbs": float(carbs),
     }
+
+
+
+def save_calculator_entry(
+    result: dict[str, Any],
+    entry_date: date,
+    user_id: int,
+) -> dict[str, Any]:
+    """Save a MOD-02 result as a user product and a diary portion snapshot."""
+    uid = _validate_user_id(user_id)
+    if not isinstance(entry_date, date):
+        raise ValueError("Data wpisu musi być obiektem date.")
+
+    reference_unit = result.get("reference_unit")
+    nutrients = result.get("nutrition_per_100")
+    if reference_unit not in ("g", "ml") or not isinstance(nutrients, dict):
+        raise ValueError("Wynik kalkulatora nie zawiera danych produktu na 100 g/ml.")
+
+    product_values = {
+        "kcal_per_100": float(nutrients["kcal"]),
+        "protein_g_per_100": float(nutrients["protein_g"]),
+        "fat_g_per_100": float(nutrients["fat_g"]),
+        "carbs_g_per_100": float(nutrients["carbs_g"]),
+    }
+
+    existing_product = next(
+        (
+            product for product in list_products(uid)
+            if product["name"].casefold() == str(result["product_name"]).casefold()
+            and product["reference_unit"] == reference_unit
+        ),
+        None,
+    )
+
+    if existing_product is None:
+        product_id = create_product(
+            user_id=uid,
+            name=str(result["product_name"]),
+            reference_unit=reference_unit,
+            **product_values,
+        )
+    else:
+        product_id = int(existing_product["id"])
+        if not update_product(uid, product_id, **product_values):
+            raise RuntimeError("Nie udało się zaktualizować produktu w bazie danych.")
+
+    return save_diary_entry(
+        entry_date=entry_date,
+        product_name=str(result["product_name"]),
+        amount=float(result["amount"]),
+        unit=str(result["unit"]),
+        calories=float(result["calories"]),
+        protein=float(result["protein"]),
+        fat=float(result["fat"]),
+        carbs=float(result["carbs"]),
+        user_id=uid,
+        product_id=product_id,
+    )
 
 
 def update_diary_entry(
