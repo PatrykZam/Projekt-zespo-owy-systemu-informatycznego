@@ -74,6 +74,7 @@ def save_diary_entry(
     fat: float,
     carbs: float,
     user_id: int,
+    product_id: int | None = None,
 ) -> dict[str, Any]:
     """Persist a MOD-04 diary entry in SQLite and return its UI representation."""
     uid = _validate_user_id(user_id)
@@ -89,6 +90,7 @@ def save_diary_entry(
         protein_g=protein,
         fat_g=fat,
         carbs_g=carbs,
+        product_id=product_id,
     )
     return {
         "id": int(entry_id),
