@@ -1,6 +1,6 @@
 # 📅 CalorieTracker – Harmonogram i Kamienie Milowe
 
-**Planowany termin ukończenia projektu:** 22 stycznia 2027 r.  
+**Planowany termin ukończenia projektu:** 21 grudnia 2026 r.  
 **Stos technologiczny:** Python, Streamlit, SQLite  
 **Zespół:** 4 osoby  
 
@@ -18,7 +18,7 @@
 ---
 
 ### M2: Baza danych, logowanie i rejestracja
-- **Termin:** do 10.12.2026
+- **Termin:** do 7.12.2026
 - **Zakres prac:**
   - Utworzenie pliku bazy danych SQLite i połączenie z Pythonem.
   - Formularz rejestracji i logowania użytkownika w Streamlit.
@@ -27,7 +27,7 @@
 ---
 
 ### M3: Kalkulator i dodawanie posiłków
-- **Termin:** do 28.12.2026
+- **Termin:** do 14.12.2026
 - **Zakres prac:**
   - Formularz przeliczania wartości z etykiety (100g/100ml) na wybraną porcję.
   - Zapisywanie przeliczonego produktu do dziennika dla danej daty.
@@ -36,7 +36,7 @@
 ---
 
 ### M4: Cele, historia i drobne poprawki
-- **Termin:** do 15.01.2027
+- **Termin:** do 20.12.2026
 - **Zakres prac:**
   - Możliwość wpisania dziennego celu kalorii i makroskładników.
   - Pasek postępu lub proste porównanie: spożyte vs. cel.
@@ -46,19 +46,10 @@
 ---
 
 ### M5: Porządki w kodzie i przygotowanie do oddania
-- **Termin:** do 22.01.2027
+- **Termin:** do 21.12.2026
 - **Zakres prac:**
   - Usunięcie ewentualnych błędów przy wprowadzaniu danych.
   - Uzupełnienie opisów i dokumentacji w pliku README.md.
   - Oddanie i zaprezentowanie projektu.
 
 ---
-
-## 👥 Podział Modułów i Odpowiedzialności w Zespole
-
-| Osoba | Zakres odpowiedzialności |
-| :--- | :--- |
-| **Członek 1** | **Logowanie i konta:** Formularze rejestracji/logowania w Streamlit oraz obsługa sesji. |
-| **Członek 2** | **Baza danych SQLite:** Tworzenie plików bazy, proste zapytania SQL (dodawanie i odczyt danych). |
-| **Członek 3** | **Kalkulator porcji:** Logika matematyczna przeliczania wartości na podstawie podanej gramatury. |
-| **Członek 4** | **Widok dziennika i cele:** Wyświetlanie tabeli ze zjedzonymi produktami, sumowanie kalorii oraz podgląd celów. |
