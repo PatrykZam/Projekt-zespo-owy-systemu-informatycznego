@@ -99,12 +99,17 @@ def _render_add_entry_form(selected_date: date, user_id: int) -> None:
     st.subheader("Dodaj wpis do dziennika")
 
     calculator_result = _calculator_result()
-    already_saved = False
-    if calculator_result:
-        expected_signature = _calculator_save_signature(calculator_result, selected_date, user_id)
-        already_saved = st.session_state.get("mod02_saved_signature") == expected_signature
-        if already_saved:
-            st.success("Ta porcja została już zapisana w dzienniku. Możesz dodać osobny wpis ręcznie.")
+    calculator_signature = (
+        _calculator_save_signature(calculator_result, selected_date, user_id)
+        if calculator_result
+        else None
+    )
+    already_saved = (
+        calculator_signature is not None
+        and st.session_state.get("mod02_saved_signature") == calculator_signature
+    )
+    if already_saved:
+        st.success("Ta porcja została już zapisana w dzienniku. Możesz dodać osobny wpis ręcznie.")
 
     use_calc = False
     if calculator_result and not already_saved:
@@ -113,7 +118,7 @@ def _render_add_entry_form(selected_date: date, user_id: int) -> None:
             f'Użyj wyniku kalkulatora: {calculator_result["product_name"]} '
             f'({calculator_result["calories"]:.1f} kcal)',
             value=True,
-            key="mod04_use_calculator_result",
+            key=f"mod04_use_calculator_result_{abs(hash(calculator_signature))}",
         )
 
     defaults = calculator_result if use_calc and calculator_result else {
@@ -125,7 +130,11 @@ def _render_add_entry_form(selected_date: date, user_id: int) -> None:
         "fat": 0.0,
         "carbs": 0.0,
     }
-    suffix = "calculator" if use_calc and calculator_result else "manual"
+    suffix = (
+        f"calculator_{abs(hash(calculator_signature))}"
+        if use_calc and calculator_result
+        else "manual"
+    )
     if use_calc and calculator_result:
         units = ["g", "kg"] if calculator_result["reference_unit"] == "g" else ["ml", "l"]
     else:
@@ -216,7 +225,7 @@ def _render_add_entry_form(selected_date: date, user_id: int) -> None:
                     signature = _calculator_save_signature(calculator_result, selected_date, user_id)
                     st.session_state["mod02_saved_signature"] = signature
                     st.session_state["mod02_saved_entry_id"] = saved_entry["id"]
-                    st.session_state["mod02_use_calculator_result"] = False
+                    # The saved signature suppresses a duplicate transfer on the next rerun.
                 else:
                     saved_entry = save_diary_entry(
                         entry_date=selected_date,
