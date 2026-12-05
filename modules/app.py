@@ -29,14 +29,11 @@ def wyloguj():
     st.session_state["user_id"] = None
     st.session_state["show_login"] = False
 
-    # Clear calculator drafts/results when the account changes on this session.
-    for key in [key for key in st.session_state if key.startswith("mod02_")]:
-        st.session_state.pop(key, None)
-    for key in (
-        "mod04_selected_date",
-        "mod04_editing_entry_id",
-        "mod04_use_calculator_result",
-    ):
+    # Clear calculator and diary UI state when the account changes.
+    for key in [
+        key for key in st.session_state
+        if key.startswith(("mod02_", "mod04_"))
+    ]:
         st.session_state.pop(key, None)
     st.rerun()
 
