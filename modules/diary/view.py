@@ -1,6 +1,10 @@
+"""Streamlit UI for MOD-04: diary, daily goals and consumption history."""
+
 from __future__ import annotations
 
-from datetime import date, timedelta
+import sqlite3
+from datetime import date
+from typing import Any
 
 import streamlit as st
 
@@ -10,73 +14,190 @@ from .service import (
     get_daily_goals,
     get_diary_entries,
     get_history_summaries,
+    save_calculator_entry,
     save_daily_goals,
     save_diary_entry,
     update_diary_entry,
 )
 
 
+def _calculator_result() -> dict[str, Any] | None:
+    """Adapt the complete MOD-02 result, including nutrition per 100 g/ml."""
+    result = st.session_state.get("mod02_wynik")
+    if not isinstance(result, dict):
+        return None
+
+    required = (
+        "nazwa", "ilosc", "jednostka", "podstawa",
+        "kcal", "bialko", "tluszcze", "weglowodany",
+        "wartosci_na_100",
+    )
+    if any(key not in result for key in required):
+        return None
+    if not isinstance(result["wartosci_na_100"], dict):
+        return None
+
+    unit = str(result["jednostka"])
+    if unit not in ("g", "kg", "ml", "l"):
+        return None
+
+    if result["podstawa"] not in ("100 g", "100 ml"):
+        return None
+    reference_unit = "g" if result["podstawa"] == "100 g" else "ml"
+    nutrition = result["wartosci_na_100"]
+    nutrition_keys = ("kcal", "bialko", "tluszcze", "weglowodany")
+    if any(key not in nutrition for key in nutrition_keys):
+        return None
+
+    return {
+        "product_name": str(result["nazwa"]),
+        "amount": float(result["ilosc"]),
+        "unit": unit,
+        "calories": float(result["kcal"]),
+        "protein": float(result["bialko"]),
+        "fat": float(result["tluszcze"]),
+        "carbs": float(result["weglowodany"]),
+        "reference_unit": reference_unit,
+        "nutrition_per_100": {
+            "kcal": float(nutrition["kcal"]),
+            "protein_g": float(nutrition["bialko"]),
+            "fat_g": float(nutrition["tluszcze"]),
+            "carbs_g": float(nutrition["weglowodany"]),
+        },
+    }
+
+def _calculator_save_signature(result: dict[str, Any], selected_date: date, user_id: int) -> tuple:
+    """Use the same signature as MOD-02 to avoid saving an already-saved portion twice."""
+    return (
+        result["product_name"],
+        result["amount"],
+        result["unit"],
+        result["calories"],
+        result["protein"],
+        result["fat"],
+        result["carbs"],
+        selected_date.isoformat(),
+        user_id,
+    )
+
+
 def _render_goal_progress(label: str, consumed: float, goal: float, unit: str) -> None:
-    """Wyświetla pasek postępu oraz informację o spożyciu i pozostałej ilości."""
     safe_goal = goal if goal > 0 else 1.0
     ratio = consumed / safe_goal
-    bar_value = min(max(ratio, 0.0), 1.0)
     remaining = round(goal - consumed, 1)
 
     st.markdown(f"**{label}:** {consumed:.1f} / {goal:.1f} {unit}")
-    st.progress(bar_value)
+    st.progress(min(max(ratio, 0.0), 1.0))
 
     if remaining >= 0:
         st.caption(f"Pozostało: {remaining:.1f} {unit} ({ratio * 100:.0f}% celu)")
     else:
-        st.caption(
-            f"Przekroczono cel o {abs(remaining):.1f} {unit} ({ratio * 100:.0f}% celu)"
-        )
+        st.caption(f"Przekroczono cel o {abs(remaining):.1f} {unit} ({ratio * 100:.0f}% celu)")
 
 
-def _render_add_entry_form(selected_date: date) -> None:
-    """DEV-10: Dodawanie produktu (lub wyniku z kalkulatora) do dziennika na wybraną datę."""
+def _render_add_entry_form(selected_date: date, user_id: int) -> None:
     st.subheader("Dodaj wpis do dziennika")
 
-    # Opcjonalne pobranie gotowego wyniku z kalkulatora (jeśli MOD-02 zapisze go w session_state)
-    calc_result = st.session_state.get("calculator_result")
+    calculator_result = _calculator_result()
+    calculator_signature = (
+        _calculator_save_signature(calculator_result, selected_date, user_id)
+        if calculator_result
+        else None
+    )
+    already_saved = (
+        calculator_signature is not None
+        and st.session_state.get("mod02_saved_signature") == calculator_signature
+    )
+    if already_saved:
+        st.success("Ta porcja została już zapisana w dzienniku. Możesz dodać osobny wpis ręcznie.")
+
     use_calc = False
-    if isinstance(calc_result, dict):
+    if calculator_result and not already_saved:
+        st.info("Wykryto ostatni wynik MOD-02. Możesz przenieść go do dziennika bez ponownego wpisywania wartości.")
         use_calc = st.checkbox(
-            f"Wstaw wynik z kalkulatora: {calc_result.get('product_name', 'Produkt')} "
-            f"({calc_result.get('calories', 0)} kcal)",
+            f'Użyj wyniku kalkulatora: {calculator_result["product_name"]} '
+            f'({calculator_result["calories"]:.1f} kcal)',
             value=True,
-            key="mod04_use_calc_result",
+            key=f"mod04_use_calculator_result_{abs(hash(calculator_signature))}",
         )
 
-    default_name = str(calc_result.get("product_name", "")) if (use_calc and calc_result) else ""
-    default_amount = float(calc_result.get("amount", 100.0)) if (use_calc and calc_result) else 100.0
-    default_unit = str(calc_result.get("unit", "g")) if (use_calc and calc_result) else "g"
-    if default_unit not in ("g", "kg", "ml", "l"):
-        default_unit = "g"
-    default_kcal = float(calc_result.get("calories", 0.0)) if (use_calc and calc_result) else 0.0
-    default_protein = float(calc_result.get("protein", 0.0)) if (use_calc and calc_result) else 0.0
-    default_fat = float(calc_result.get("fat", 0.0)) if (use_calc and calc_result) else 0.0
-    default_carbs = float(calc_result.get("carbs", 0.0)) if (use_calc and calc_result) else 0.0
+    defaults = calculator_result if use_calc and calculator_result else {
+        "product_name": "",
+        "amount": 100.0,
+        "unit": "g",
+        "calories": 0.0,
+        "protein": 0.0,
+        "fat": 0.0,
+        "carbs": 0.0,
+    }
+    suffix = (
+        f"calculator_{abs(hash(calculator_signature))}"
+        if use_calc and calculator_result
+        else "manual"
+    )
+    if use_calc and calculator_result:
+        units = ["g", "kg"] if calculator_result["reference_unit"] == "g" else ["ml", "l"]
+    else:
+        units = ["g", "kg", "ml", "l"]
+    unit_index = units.index(defaults["unit"]) if defaults["unit"] in units else 0
 
-    with st.form("mod04_add_entry_form", clear_on_submit=True):
+    with st.form(f"mod04_add_entry_form_{suffix}", clear_on_submit=True):
         col1, col2, col3 = st.columns([3, 1.5, 1])
         with col1:
-            product_name = st.text_input("Nazwa produktu", value=default_name, placeholder="np. Skyr pitny")
+            product_name = st.text_input(
+                "Nazwa produktu",
+                value=defaults["product_name"],
+                key=f"mod04_product_name_{suffix}",
+                placeholder="np. Skyr pitny",
+                disabled=use_calc,
+            )
         with col2:
-            amount = st.number_input("Ilość", min_value=0.1, value=max(0.1, default_amount), step=10.0)
+            amount = st.number_input(
+                "Ilość",
+                min_value=0.1,
+                value=max(0.1, float(defaults["amount"])),
+                step=10.0,
+                key=f"mod04_amount_{suffix}",
+                disabled=use_calc,
+            )
         with col3:
-            unit = st.selectbox("Jednostka", options=["g", "kg", "ml", "l"], index=["g", "kg", "ml", "l"].index(default_unit))
+            unit = st.selectbox(
+                "Jednostka",
+                options=units,
+                index=unit_index,
+                key=f"mod04_unit_{suffix}",
+                disabled=use_calc,
+            )
 
         col4, col5, col6, col7 = st.columns(4)
         with col4:
-            calories = st.number_input("Kalorie (kcal)", min_value=0.0, value=max(0.0, default_kcal), step=10.0)
+            calories = st.number_input(
+                "Kalorie (kcal)", min_value=0.0,
+                value=max(0.0, float(defaults["calories"])), step=10.0,
+                key=f"mod04_calories_{suffix}",
+                disabled=use_calc,
+            )
         with col5:
-            protein = st.number_input("Białko (g)", min_value=0.0, value=max(0.0, default_protein), step=1.0)
+            protein = st.number_input(
+                "Białko (g)", min_value=0.0,
+                value=max(0.0, float(defaults["protein"])), step=1.0,
+                key=f"mod04_protein_{suffix}",
+                disabled=use_calc,
+            )
         with col6:
-            fat = st.number_input("Tłuszcze (g)", min_value=0.0, value=max(0.0, default_fat), step=1.0)
+            fat = st.number_input(
+                "Tłuszcze (g)", min_value=0.0,
+                value=max(0.0, float(defaults["fat"])), step=1.0,
+                key=f"mod04_fat_{suffix}",
+                disabled=use_calc,
+            )
         with col7:
-            carbs = st.number_input("Węglowodany (g)", min_value=0.0, value=max(0.0, default_carbs), step=1.0)
+            carbs = st.number_input(
+                "Węglowodany (g)", min_value=0.0,
+                value=max(0.0, float(defaults["carbs"])), step=1.0,
+                key=f"mod04_carbs_{suffix}",
+                disabled=use_calc,
+            )
 
         submitted = st.form_submit_button("Zapisz w dzienniku", type="primary")
         if submitted:
@@ -84,78 +205,124 @@ def _render_add_entry_form(selected_date: date) -> None:
                 st.error("Podaj nazwę produktu.")
                 return
 
-            save_diary_entry(
-                entry_date=selected_date,
-                product_name=product_name,
-                amount=amount,
-                unit=unit,
-                calories=calories,
-                protein=protein,
-                fat=fat,
-                carbs=carbs,
-            )
-            st.success(f"Dodano „{product_name.strip()}” do dnia {selected_date.isoformat()}.")
-            st.rerun()
+            try:
+                if use_calc and calculator_result:
+                    result_to_save = {
+                        **calculator_result,
+                        "product_name": product_name.strip(),
+                        "amount": amount,
+                        "unit": unit,
+                        "calories": calories,
+                        "protein": protein,
+                        "fat": fat,
+                        "carbs": carbs,
+                    }
+                    saved_entry = save_calculator_entry(
+                        result=result_to_save,
+                        entry_date=selected_date,
+                        user_id=user_id,
+                    )
+                    signature = _calculator_save_signature(calculator_result, selected_date, user_id)
+                    st.session_state["mod02_saved_signature"] = signature
+                    st.session_state["mod02_saved_entry_id"] = saved_entry["id"]
+                    # The saved signature suppresses a duplicate transfer on the next rerun.
+                else:
+                    saved_entry = save_diary_entry(
+                        entry_date=selected_date,
+                        product_name=product_name,
+                        amount=amount,
+                        unit=unit,
+                        calories=calories,
+                        protein=protein,
+                        fat=fat,
+                        carbs=carbs,
+                        user_id=user_id,
+                    )
+                st.success(f"Dodano „{product_name.strip()}” do dnia {selected_date.isoformat()}.")
+                st.rerun()
+            except (ValueError, sqlite3.Error, RuntimeError) as error:
+                st.error(f"Nie udało się zapisać wpisu w bazie danych: {error}")
 
 
-def _render_entries_list(selected_date: date) -> None:
-    """DEV-11: Przeglądanie, edytowanie i usuwanie wpisów wybranego dnia."""
+def _render_entries_list(selected_date: date, user_id: int) -> None:
     st.subheader(f"Wpisy z dnia {selected_date.isoformat()}")
-    entries = get_diary_entries(selected_date)
+    try:
+        entries = get_diary_entries(selected_date, user_id)
+    except (ValueError, sqlite3.Error) as error:
+        st.error(f"Nie udało się odczytać dziennika z bazy danych: {error}")
+        return
 
     if not entries:
         st.info("Brak zapisanych produktów w tym dniu.")
         return
 
     editing_id = st.session_state.get("mod04_editing_entry_id")
-
     for entry in entries:
-        entry_id = entry["id"]
+        entry_id = int(entry["id"])
         with st.container(border=True):
-            top_col, act_col1, act_col2 = st.columns([5, 1, 1])
+            top_col, edit_col, delete_col = st.columns([5, 1, 1])
             with top_col:
                 st.markdown(
-                    f"**{entry['product_name']}** ({entry['amount']} {entry['unit']}) — "
-                    f"**{entry['calories']:.1f} kcal** | "
-                    f"B: {entry['protein']:.1f} g, "
-                    f"T: {entry['fat']:.1f} g, "
-                    f"W: {entry['carbs']:.1f} g"
+                    f'**{entry["product_name"]}** ({entry["amount"]:g} {entry["unit"]}) — '
+                    f'**{entry["calories"]:.1f} kcal** | '
+                    f'B: {entry["protein"]:.1f} g, '
+                    f'T: {entry["fat"]:.1f} g, '
+                    f'W: {entry["carbs"]:.1f} g'
                 )
-            with act_col1:
-                if st.button("Edytuj", key=f"edit_btn_{entry_id}"):
-                    st.session_state.mod04_editing_entry_id = entry_id
+            with edit_col:
+                if st.button("Edytuj", key=f"mod04_edit_{entry_id}"):
+                    st.session_state["mod04_editing_entry_id"] = entry_id
                     st.rerun()
-            with act_col2:
-                if st.button("Usuń", key=f"del_btn_{entry_id}"):
-                    if delete_diary_entry(entry_id):
-                        if st.session_state.get("mod04_editing_entry_id") == entry_id:
-                            st.session_state.mod04_editing_entry_id = None
-                        st.success("Usunięto wpis.")
-                        st.rerun()
+            with delete_col:
+                if st.button("Usuń", key=f"mod04_delete_{entry_id}"):
+                    try:
+                        deleted = delete_diary_entry(entry_id, user_id)
+                        if deleted:
+                            if st.session_state.get("mod04_editing_entry_id") == entry_id:
+                                st.session_state["mod04_editing_entry_id"] = None
+                            st.success("Usunięto wpis z bazy danych.")
+                            st.rerun()
+                        else:
+                            st.warning("Wpis nie istnieje lub nie należy do tego użytkownika.")
+                    except (ValueError, sqlite3.Error) as error:
+                        st.error(f"Nie udało się usunąć wpisu: {error}")
 
             if editing_id == entry_id:
-                with st.form(f"edit_form_{entry_id}"):
-                    e1, e2, e3 = st.columns([3, 1.5, 1])
-                    with e1:
+                with st.form(f"mod04_edit_form_{entry_id}"):
+                    col1, col2, col3 = st.columns([3, 1.5, 1])
+                    with col1:
                         new_name = st.text_input("Nazwa", value=entry["product_name"])
-                    with e2:
+                    with col2:
                         new_amount = st.number_input(
-                            "Ilość", min_value=0.1, value=max(0.1, float(entry["amount"])), step=10.0
+                            "Ilość", min_value=0.1,
+                            value=max(0.1, float(entry["amount"])), step=10.0,
                         )
-                    with e3:
-                        u_list = ["g", "kg", "ml", "l"]
-                        u_idx = u_list.index(entry["unit"]) if entry["unit"] in u_list else 0
-                        new_unit = st.selectbox("Jednostka", options=u_list, index=u_idx)
+                    with col3:
+                        unit_options = ["g", "kg", "ml", "l"]
+                        unit_index = unit_options.index(entry["unit"]) if entry["unit"] in unit_options else 0
+                        new_unit = st.selectbox("Jednostka", options=unit_options, index=unit_index)
 
                     m1, m2, m3, m4 = st.columns(4)
                     with m1:
-                        new_kcal = st.number_input("Kalorie (kcal)", min_value=0.0, value=float(entry["calories"]), step=10.0)
+                        new_kcal = st.number_input(
+                            "Kalorie (kcal)", min_value=0.0,
+                            value=float(entry["calories"]), step=10.0,
+                        )
                     with m2:
-                        new_prot = st.number_input("Białko (g)", min_value=0.0, value=float(entry["protein"]), step=1.0)
+                        new_protein = st.number_input(
+                            "Białko (g)", min_value=0.0,
+                            value=float(entry["protein"]), step=1.0,
+                        )
                     with m3:
-                        new_fat = st.number_input("Tłuszcze (g)", min_value=0.0, value=float(entry["fat"]), step=1.0)
+                        new_fat = st.number_input(
+                            "Tłuszcze (g)", min_value=0.0,
+                            value=float(entry["fat"]), step=1.0,
+                        )
                     with m4:
-                        new_carbs = st.number_input("Węglowodany (g)", min_value=0.0, value=float(entry["carbs"]), step=1.0)
+                        new_carbs = st.number_input(
+                            "Węglowodany (g)", min_value=0.0,
+                            value=float(entry["carbs"]), step=1.0,
+                        )
 
                     save_col, cancel_col = st.columns(2)
                     with save_col:
@@ -163,40 +330,49 @@ def _render_entries_list(selected_date: date) -> None:
                             if not new_name.strip():
                                 st.error("Nazwa produktu nie może być pusta.")
                             else:
-                                update_diary_entry(
-                                    entry_id,
-                                    {
-                                        "product_name": new_name,
-                                        "amount": new_amount,
-                                        "unit": new_unit,
-                                        "calories": new_kcal,
-                                        "protein": new_prot,
-                                        "fat": new_fat,
-                                        "carbs": new_carbs,
-                                    },
-                                )
-                                st.session_state.mod04_editing_entry_id = None
-                                st.success("Zaktualizowano wpis.")
-                                st.rerun()
+                                try:
+                                    updated = update_diary_entry(
+                                        entry_id,
+                                        {
+                                            "product_name": new_name,
+                                            "amount": new_amount,
+                                            "unit": new_unit,
+                                            "calories": new_kcal,
+                                            "protein": new_protein,
+                                            "fat": new_fat,
+                                            "carbs": new_carbs,
+                                        },
+                                        user_id,
+                                    )
+                                    if updated:
+                                        st.session_state["mod04_editing_entry_id"] = None
+                                        st.success("Zaktualizowano wpis w bazie danych.")
+                                        st.rerun()
+                                    else:
+                                        st.warning("Wpis nie istnieje lub nie należy do tego użytkownika.")
+                                except (ValueError, sqlite3.Error) as error:
+                                    st.error(f"Nie udało się zaktualizować wpisu: {error}")
                     with cancel_col:
                         if st.form_submit_button("Anuluj"):
-                            st.session_state.mod04_editing_entry_id = None
+                            st.session_state["mod04_editing_entry_id"] = None
                             st.rerun()
 
 
-def _render_goals_and_summary(selected_date: date) -> None:
-    """DEV-12: Sumowanie kalorii/makroskładników oraz ustawianie i postęp dziennych celów."""
-    entries = get_diary_entries(selected_date)
+def _render_goals_and_summary(selected_date: date, user_id: int) -> None:
+    try:
+        entries = get_diary_entries(selected_date, user_id)
+        goals = get_daily_goals(user_id)
+    except (ValueError, sqlite3.Error) as error:
+        st.error(f"Nie udało się odczytać celów lub dziennika: {error}")
+        return
+
     summary = calculate_daily_summary(entries)
-    goals = get_daily_goals()
-
     st.subheader("Podsumowanie dnia i cele")
-
-    m1, m2, m3, m4 = st.columns(4)
-    m1.metric("Kalorie", f"{summary['calories']:.0f} kcal")
-    m2.metric("Białko", f"{summary['protein']:.1f} g")
-    m3.metric("Tłuszcze", f"{summary['fat']:.1f} g")
-    m4.metric("Węglowodany", f"{summary['carbs']:.1f} g")
+    metric1, metric2, metric3, metric4 = st.columns(4)
+    metric1.metric("Kalorie", f'{summary["calories"]:.0f} kcal')
+    metric2.metric("Białko", f'{summary["protein"]:.1f} g')
+    metric3.metric("Tłuszcze", f'{summary["fat"]:.1f} g')
+    metric4.metric("Węglowodany", f'{summary["carbs"]:.1f} g')
 
     st.markdown("#### Postęp realizacji celów dziennych")
     _render_goal_progress("Kalorie", summary["calories"], goals["calories"], "kcal")
@@ -206,36 +382,64 @@ def _render_goals_and_summary(selected_date: date) -> None:
 
     with st.expander("Ustaw dzienne cele żywieniowe"):
         with st.form("mod04_goals_form"):
-            g_kcal = st.number_input("Cel kalorii (kcal)", min_value=100.0, value=float(goals["calories"]), step=50.0)
-            g_prot = st.number_input("Cel białka (g)", min_value=0.0, value=float(goals["protein"]), step=5.0)
-            g_fat = st.number_input("Cel tłuszczów (g)", min_value=0.0, value=float(goals["fat"]), step=5.0)
-            g_carbs = st.number_input("Cel węglowodanów (g)", min_value=0.0, value=float(goals["carbs"]), step=5.0)
+            goal_calories = st.number_input(
+                "Cel kalorii (kcal)", min_value=100.0,
+                value=float(goals["calories"]), step=50.0,
+            )
+            col1, col2, col3 = st.columns(3)
+            with col1:
+                goal_protein = st.number_input(
+                    "Cel białka (g)", min_value=0.0,
+                    value=float(goals["protein"]), step=5.0,
+                )
+            with col2:
+                goal_fat = st.number_input(
+                    "Cel tłuszczów (g)", min_value=0.0,
+                    value=float(goals["fat"]), step=5.0,
+                )
+            with col3:
+                goal_carbs = st.number_input(
+                    "Cel węglowodanów (g)", min_value=0.0,
+                    value=float(goals["carbs"]), step=5.0,
+                )
 
             if st.form_submit_button("Zapisz cele"):
-                save_daily_goals(
-                    {
-                        "calories": g_kcal,
-                        "protein": g_prot,
-                        "fat": g_fat,
-                        "carbs": g_carbs,
-                    }
-                )
-                st.success("Zapisano dzienne cele.")
-                st.rerun()
+                try:
+                    save_daily_goals(
+                        {
+                            "calories": goal_calories,
+                            "protein": goal_protein,
+                            "fat": goal_fat,
+                            "carbs": goal_carbs,
+                        },
+                        user_id,
+                    )
+                    st.success("Cele zostały zapisane w bazie danych.")
+                    st.rerun()
+                except (ValueError, RuntimeError, sqlite3.Error) as error:
+                    st.error(f"Nie udało się zapisać celów: {error}")
 
 
-def _render_history_tab() -> None:
-    """DEV-13: Prosta historia spożycia z poprzednich dni."""
+def _select_history_date(selected_day: date) -> None:
+    """Update both the selected date and the keyed Streamlit date widget."""
+    st.session_state["mod04_selected_date"] = selected_day
+    st.session_state["mod04_date_picker"] = selected_day
+
+
+def _render_history_tab(user_id: int) -> None:
     st.subheader("Historia poprzednich dni")
-
     days_range = st.selectbox(
         "Zakres dni wstecz",
         options=[7, 14, 30],
         index=1,
         key="mod04_history_range",
     )
+    try:
+        history = get_history_summaries(days_back=int(days_range), user_id=user_id)
+    except (ValueError, sqlite3.Error) as error:
+        st.error(f"Nie udało się pobrać historii: {error}")
+        return
 
-    history = get_history_summaries(days_back=int(days_range))
     rows = [
         {
             "Data": row["date_str"],
@@ -250,41 +454,47 @@ def _render_history_tab() -> None:
     st.dataframe(rows, use_container_width=True, hide_index=True)
 
     st.caption("Wybierz dzień, aby szybko przejść do jego podglądu:")
-    quick_cols = st.columns(min(5, len(history)))
-    for idx, row in enumerate(history[:5]):
-        with quick_cols[idx]:
+    quick_columns = st.columns(min(5, len(history))) if history else []
+    for index, row in enumerate(history[:5]):
+        with quick_columns[index]:
             label = "Dzisiaj" if row["date"] == date.today() else row["date_str"][5:]
-            if st.button(label, key=f"hist_jump_{row['date_str']}"):
-                st.session_state.mod04_selected_date = row["date"]
-                st.rerun()
+            st.button(
+                label,
+                key=f"mod04_history_jump_{row['date_str']}",
+                on_click=_select_history_date,
+                args=(row["date"],),
+            )
 
 
-def render_diary_module() -> None:
-    """Główna funkcja renderująca moduł MOD-04 w aplikacji Streamlit."""
+def render_diary_module(user_id: int) -> None:
+    """Render the complete MOD-04 UI for the authenticated numeric user ID."""
+    try:
+        normalized_user_id = int(user_id)
+    except (TypeError, ValueError) as error:
+        raise ValueError("MOD-04 wymaga zalogowanego użytkownika.") from error
+    if normalized_user_id <= 0:
+        raise ValueError("MOD-04 wymaga zalogowanego użytkownika.")
+
     st.header("Dziennik żywieniowy, cele i historia")
-
     if "mod04_selected_date" not in st.session_state:
-        st.session_state.mod04_selected_date = date.today()
+        st.session_state["mod04_selected_date"] = date.today()
 
     selected_date = st.date_input(
         "Wybierz datę dziennika",
-        value=st.session_state.mod04_selected_date,
-        max_value=date.today() + timedelta(days=365),
+        value=st.session_state["mod04_selected_date"],
+        max_value=date.today(),
         key="mod04_date_picker",
     )
-    st.session_state.mod04_selected_date = selected_date
+    st.session_state["mod04_selected_date"] = selected_date
 
-    tab_diary, tab_goals, tab_history = st.tabs(
+    diary_tab, goals_tab, history_tab = st.tabs(
         ["Dziennik", "Cele dzienne", "Historia"]
     )
-
-    with tab_diary:
-        _render_add_entry_form(selected_date)
+    with diary_tab:
+        _render_add_entry_form(selected_date, normalized_user_id)
         st.divider()
-        _render_entries_list(selected_date)
-
-    with tab_goals:
-        _render_goals_and_summary(selected_date)
-
-    with tab_history:
-        _render_history_tab()
+        _render_entries_list(selected_date, normalized_user_id)
+    with goals_tab:
+        _render_goals_and_summary(selected_date, normalized_user_id)
+    with history_tab:
+        _render_history_tab(normalized_user_id)

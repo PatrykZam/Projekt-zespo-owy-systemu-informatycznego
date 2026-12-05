@@ -1,26 +1,26 @@
+"""MOD-04 service layer adapted to the MOD-03 SQLite API.
+
+The service translates the field names used by the diary UI into the
+canonical names and integer identifiers used by the database layer.
+"""
+
 from __future__ import annotations
 
 from datetime import date, timedelta
 from typing import Any
-from uuid import uuid4
 
-import streamlit as st
-
-
-try:
-    from modules.database import (  # type: ignore
-        db_add_diary_entry,
-        db_delete_diary_entry,
-        db_get_diary_entries,
-        db_get_goals,
-        db_save_goals,
-        db_update_diary_entry,
-    )
-
-    HAS_DB_FUNCTIONS = True
-except ImportError:
-    HAS_DB_FUNCTIONS = False
-
+from modules.database import (
+    create_daily_goals,
+    create_food_entry,
+    delete_food_entry,
+    get_daily_goals as db_get_daily_goals,
+    list_food_entries,
+    list_products,
+    create_product,
+    update_product,
+    update_daily_goals,
+    update_food_entry,
+)
 
 DEFAULT_GOALS: dict[str, float] = {
     "calories": 2200.0,
@@ -30,78 +30,41 @@ DEFAULT_GOALS: dict[str, float] = {
 }
 
 
-def _current_user_key() -> str:
-    """Zwraca identyfikator bieżącego użytkownika z sesji (lub 'demo_user' przed pełną integracją)."""
-    user = st.session_state.get("user")
-    if isinstance(user, dict) and user.get("id") is not None:
-        return str(user["id"])
-    if st.session_state.get("username"):
-        return str(st.session_state["username"])
-    return "demo_user"
+def _validate_user_id(user_id: int) -> int:
+    """Require the numeric ID assigned by MOD-01 after a successful login."""
+    if isinstance(user_id, bool):
+        raise ValueError("Brak prawidłowego identyfikatora użytkownika.")
+    try:
+        normalized = int(user_id)
+    except (TypeError, ValueError) as error:
+        raise ValueError("Brak prawidłowego identyfikatora użytkownika.") from error
+    if normalized <= 0 or str(normalized) != str(user_id).strip():
+        raise ValueError("Identyfikator użytkownika musi być dodatnią liczbą całkowitą.")
+    return normalized
 
 
-def _ensure_session_storage() -> None:
-    """Inicjalizuje przykładowe dane w session_state w trybie lokalnym/demonstracyjnym."""
-    if "mod04_entries" not in st.session_state:
-        today_str = date.today().isoformat()
-        yesterday_str = (date.today() - timedelta(days=1)).isoformat()
-        st.session_state.mod04_entries = {
-            "demo_user": [
-                {
-                    "id": str(uuid4()),
-                    "entry_date": today_str,
-                    "product_name": "Skyr pitny naturalny",
-                    "amount": 300.0,
-                    "unit": "ml",
-                    "calories": 210.0,
-                    "protein": 24.0,
-                    "fat": 1.5,
-                    "carbs": 27.0,
-                },
-                {
-                    "id": str(uuid4()),
-                    "entry_date": today_str,
-                    "product_name": "Płatki owsiane górskie",
-                    "amount": 80.0,
-                    "unit": "g",
-                    "calories": 296.0,
-                    "protein": 10.4,
-                    "fat": 5.6,
-                    "carbs": 49.6,
-                },
-                {
-                    "id": str(uuid4()),
-                    "entry_date": yesterday_str,
-                    "product_name": "Pierś z kurczaka (pieczona)",
-                    "amount": 200.0,
-                    "unit": "g",
-                    "calories": 330.0,
-                    "protein": 62.0,
-                    "fat": 7.2,
-                    "carbs": 0.0,
-                },
-            ]
-        }
-
-    if "mod04_goals" not in st.session_state:
-        st.session_state.mod04_goals = {"demo_user": dict(DEFAULT_GOALS)}
+def _entry_from_db(row: dict[str, Any]) -> dict[str, Any]:
+    """Map a MOD-03 food_entries row to the field names expected by MOD-04."""
+    return {
+        "id": int(row["id"]),
+        "entry_date": row["consumed_on"],
+        "product_name": row["product_name"],
+        "amount": float(row["quantity"]),
+        "unit": row["unit"],
+        "calories": float(row["kcal"]),
+        "protein": float(row["protein_g"]),
+        "fat": float(row["fat_g"]),
+        "carbs": float(row["carbs_g"]),
+    }
 
 
-def get_diary_entries(target_date: date, user_id: str | None = None) -> list[dict[str, Any]]:
-    """Zwraca listę wpisów żywieniowych dla wskazanego dnia i użytkownika."""
-    uid = user_id or _current_user_key()
-    date_str = target_date.isoformat()
-
-    if HAS_DB_FUNCTIONS:
-        try:
-            entries = db_get_diary_entries(uid, date_str)
-            return list(entries or [])
-        except Exception:
-            pass
-
-    _ensure_session_storage()
-    user_entries = st.session_state.mod04_entries.setdefault(uid, [])
-    return [item for item in user_entries if item["entry_date"] == date_str]
+def get_diary_entries(target_date: date, user_id: int) -> list[dict[str, Any]]:
+    """Return one user's entries for the selected date."""
+    uid = _validate_user_id(user_id)
+    if not isinstance(target_date, date):
+        raise ValueError("Data wpisu musi być obiektem date.")
+    rows = list_food_entries(uid, consumed_on=target_date.isoformat())
+    return [_entry_from_db(row) for row in rows]
 
 
 def save_diary_entry(
@@ -113,157 +76,210 @@ def save_diary_entry(
     protein: float,
     fat: float,
     carbs: float,
-    user_id: str | None = None,
+    user_id: int,
+    product_id: int | None = None,
 ) -> dict[str, Any]:
-    """Dodaje nowy wpis do dziennika dla wybranej daty."""
-    uid = user_id or _current_user_key()
-    record = {
-        "id": str(uuid4()),
+    """Persist a MOD-04 diary entry in SQLite and return its UI representation."""
+    uid = _validate_user_id(user_id)
+    if not isinstance(entry_date, date):
+        raise ValueError("Data wpisu musi być obiektem date.")
+    entry_id = create_food_entry(
+        user_id=uid,
+        product_name=product_name,
+        consumed_on=entry_date.isoformat(),
+        quantity=amount,
+        unit=unit,
+        kcal=calories,
+        protein_g=protein,
+        fat_g=fat,
+        carbs_g=carbs,
+        product_id=product_id,
+    )
+    return {
+        "id": int(entry_id),
         "entry_date": entry_date.isoformat(),
         "product_name": product_name.strip(),
-        "amount": round(float(amount), 2),
+        "amount": float(amount),
         "unit": unit,
-        "calories": round(float(calories), 1),
-        "protein": round(float(protein), 1),
-        "fat": round(float(fat), 1),
-        "carbs": round(float(carbs), 1),
+        "calories": float(calories),
+        "protein": float(protein),
+        "fat": float(fat),
+        "carbs": float(carbs),
     }
 
-    if HAS_DB_FUNCTIONS:
-        try:
-            db_add_diary_entry(uid, record)
-            return record
-        except Exception:
-            pass
 
-    _ensure_session_storage()
-    st.session_state.mod04_entries.setdefault(uid, []).append(record)
-    return record
+
+def save_calculator_entry(
+    result: dict[str, Any],
+    entry_date: date,
+    user_id: int,
+) -> dict[str, Any]:
+    """Save a MOD-02 result as a user product and a diary portion snapshot."""
+    uid = _validate_user_id(user_id)
+    if not isinstance(entry_date, date):
+        raise ValueError("Data wpisu musi być obiektem date.")
+
+    reference_unit = result.get("reference_unit")
+    nutrients = result.get("nutrition_per_100")
+    if reference_unit not in ("g", "ml") or not isinstance(nutrients, dict):
+        raise ValueError("Wynik kalkulatora nie zawiera danych produktu na 100 g/ml.")
+
+    product_values = {
+        "kcal_per_100": float(nutrients["kcal"]),
+        "protein_g_per_100": float(nutrients["protein_g"]),
+        "fat_g_per_100": float(nutrients["fat_g"]),
+        "carbs_g_per_100": float(nutrients["carbs_g"]),
+    }
+
+    existing_product = next(
+        (
+            product for product in list_products(uid)
+            if product["name"].casefold() == str(result["product_name"]).casefold()
+            and product["reference_unit"] == reference_unit
+        ),
+        None,
+    )
+
+    if existing_product is None:
+        product_id = create_product(
+            user_id=uid,
+            name=str(result["product_name"]),
+            reference_unit=reference_unit,
+            **product_values,
+        )
+    else:
+        product_id = int(existing_product["id"])
+        if not update_product(uid, product_id, **product_values):
+            raise RuntimeError("Nie udało się zaktualizować produktu w bazie danych.")
+
+    return save_diary_entry(
+        entry_date=entry_date,
+        product_name=str(result["product_name"]),
+        amount=float(result["amount"]),
+        unit=str(result["unit"]),
+        calories=float(result["calories"]),
+        protein=float(result["protein"]),
+        fat=float(result["fat"]),
+        carbs=float(result["carbs"]),
+        user_id=uid,
+        product_id=product_id,
+    )
 
 
 def update_diary_entry(
-    entry_id: str,
+    entry_id: int,
     updated_data: dict[str, Any],
-    user_id: str | None = None,
+    user_id: int,
 ) -> bool:
-    """Aktualizuje istniejący wpis w dzienniku."""
-    uid = user_id or _current_user_key()
-    cleaned = {
-        "product_name": str(updated_data["product_name"]).strip(),
-        "amount": round(float(updated_data["amount"]), 2),
-        "unit": str(updated_data["unit"]),
-        "calories": round(float(updated_data["calories"]), 1),
-        "protein": round(float(updated_data["protein"]), 1),
-        "fat": round(float(updated_data["fat"]), 1),
-        "carbs": round(float(updated_data["carbs"]), 1),
+    """Update an entry owned by this user, translating MOD-04 field names."""
+    uid = _validate_user_id(user_id)
+    try:
+        normalized_entry_id = int(entry_id)
+    except (TypeError, ValueError) as error:
+        raise ValueError("Identyfikator wpisu musi być liczbą całkowitą.") from error
+
+    field_map = {
+        "entry_date": "consumed_on",
+        "amount": "quantity",
+        "calories": "kcal",
+        "protein": "protein_g",
+        "fat": "fat_g",
+        "carbs": "carbs_g",
     }
+    updates: dict[str, Any] = {}
+    for key, value in updated_data.items():
+        db_key = field_map.get(key, key)
+        if db_key == "consumed_on" and isinstance(value, date):
+            value = value.isoformat()
+        if db_key in {
+            "product_name", "consumed_on", "quantity", "unit",
+            "kcal", "protein_g", "fat_g", "carbs_g",
+        }:
+            updates[db_key] = value
 
-    if HAS_DB_FUNCTIONS:
-        try:
-            return bool(db_update_diary_entry(uid, entry_id, cleaned))
-        except Exception:
-            pass
-
-    _ensure_session_storage()
-    user_entries = st.session_state.mod04_entries.setdefault(uid, [])
-    for idx, item in enumerate(user_entries):
-        if item["id"] == entry_id:
-            user_entries[idx] = {**item, **cleaned}
-            return True
-    return False
+    return update_food_entry(uid, normalized_entry_id, **updates)
 
 
-def delete_diary_entry(entry_id: str, user_id: str | None = None) -> bool:
-    """Usuwa wpis z dziennika."""
-    uid = user_id or _current_user_key()
-
-    if HAS_DB_FUNCTIONS:
-        try:
-            return bool(db_delete_diary_entry(uid, entry_id))
-        except Exception:
-            pass
-
-    _ensure_session_storage()
-    user_entries = st.session_state.mod04_entries.setdefault(uid, [])
-    before_count = len(user_entries)
-    st.session_state.mod04_entries[uid] = [item for item in user_entries if item["id"] != entry_id]
-    return len(st.session_state.mod04_entries[uid]) < before_count
+def delete_diary_entry(entry_id: int, user_id: int) -> bool:
+    """Delete an entry only when it belongs to the authenticated user."""
+    uid = _validate_user_id(user_id)
+    try:
+        normalized_entry_id = int(entry_id)
+    except (TypeError, ValueError) as error:
+        raise ValueError("Identyfikator wpisu musi być liczbą całkowitą.") from error
+    return delete_food_entry(uid, normalized_entry_id)
 
 
 def calculate_daily_summary(entries: list[dict[str, Any]]) -> dict[str, float]:
-    """Sumuje kalorie oraz makroskładniki z listy wpisów."""
+    """Sum calories and macronutrients in MOD-04's UI representation."""
     return {
-        "calories": round(sum(float(e.get("calories", 0.0)) for e in entries), 1),
-        "protein": round(sum(float(e.get("protein", 0.0)) for e in entries), 1),
-        "fat": round(sum(float(e.get("fat", 0.0)) for e in entries), 1),
-        "carbs": round(sum(float(e.get("carbs", 0.0)) for e in entries), 1),
+        "calories": round(sum(float(item.get("calories", 0.0)) for item in entries), 1),
+        "protein": round(sum(float(item.get("protein", 0.0)) for item in entries), 1),
+        "fat": round(sum(float(item.get("fat", 0.0)) for item in entries), 1),
+        "carbs": round(sum(float(item.get("carbs", 0.0)) for item in entries), 1),
     }
 
 
-def get_daily_goals(user_id: str | None = None) -> dict[str, float]:
-    """Pobiera dzienne cele żywieniowe użytkownika."""
-    uid = user_id or _current_user_key()
-
-    if HAS_DB_FUNCTIONS:
-        try:
-            goals = db_get_goals(uid)
-            if goals:
-                return {
-                    "calories": float(goals.get("calories", DEFAULT_GOALS["calories"])),
-                    "protein": float(goals.get("protein", DEFAULT_GOALS["protein"])),
-                    "fat": float(goals.get("fat", DEFAULT_GOALS["fat"])),
-                    "carbs": float(goals.get("carbs", DEFAULT_GOALS["carbs"])),
-                }
-        except Exception:
-            pass
-
-    _ensure_session_storage()
-    return dict(st.session_state.mod04_goals.setdefault(uid, dict(DEFAULT_GOALS)))
-
-
-def save_daily_goals(goals: dict[str, float], user_id: str | None = None) -> None:
-    """Zapisuje dzienne cele żywieniowe użytkownika."""
-    uid = user_id or _current_user_key()
-    normalized = {
-        "calories": round(float(goals["calories"]), 1),
-        "protein": round(float(goals["protein"]), 1),
-        "fat": round(float(goals["fat"]), 1),
-        "carbs": round(float(goals["carbs"]), 1),
+def get_daily_goals(user_id: int) -> dict[str, float]:
+    """Read the user's current goal set; use display defaults if none is saved."""
+    uid = _validate_user_id(user_id)
+    goals = db_get_daily_goals(uid)
+    if goals is None:
+        return dict(DEFAULT_GOALS)
+    return {
+        "calories": float(goals["calories"]),
+        "protein": float(goals["protein_g"]),
+        "fat": float(goals["fat_g"]),
+        "carbs": float(goals["carbs_g"]),
     }
 
-    if HAS_DB_FUNCTIONS:
-        try:
-            db_save_goals(uid, normalized)
-            return
-        except Exception:
-            pass
 
-    _ensure_session_storage()
-    st.session_state.mod04_goals[uid] = normalized
+def save_daily_goals(goals: dict[str, float], user_id: int) -> None:
+    """Create the user's goal set or update the existing one in SQLite."""
+    uid = _validate_user_id(user_id)
+    values = {
+        "calories": float(goals["calories"]),
+        "protein_g": float(goals["protein"]),
+        "fat_g": float(goals["fat"]),
+        "carbs_g": float(goals["carbs"]),
+    }
+    existing = db_get_daily_goals(uid)
+    if existing is None:
+        create_daily_goals(
+            uid,
+            values["calories"],
+            values["protein_g"],
+            values["fat_g"],
+            values["carbs_g"],
+        )
+    else:
+        updated = update_daily_goals(uid, **values)
+        if not updated:
+            raise RuntimeError("Nie udało się zaktualizować celów żywieniowych.")
 
 
-def get_history_summaries(days_back: int = 14, user_id: str | None = None) -> list[dict[str, Any]]:
-    """Zwraca dzienne podsumowania z ostatnich N dni (od najnowszych)."""
-    uid = user_id or _current_user_key()
-    _ensure_session_storage()
+def get_history_summaries(
+    days_back: int = 14,
+    *,
+    user_id: int,
+) -> list[dict[str, Any]]:
+    """Return daily summaries from SQLite for the requested recent date range."""
+    uid = _validate_user_id(user_id)
+    if isinstance(days_back, bool) or int(days_back) <= 0:
+        raise ValueError("Zakres historii musi być dodatnią liczbą dni.")
 
     today = date.today()
     summaries: list[dict[str, Any]] = []
-
-    for offset in range(days_back):
-        d = today - timedelta(days=offset)
-        day_entries = get_diary_entries(d, user_id=uid)
-        day_sum = calculate_daily_summary(day_entries)
+    for offset in range(int(days_back)):
+        selected_day = today - timedelta(days=offset)
+        entries = get_diary_entries(selected_day, uid)
+        totals = calculate_daily_summary(entries)
         summaries.append(
             {
-                "date": d,
-                "date_str": d.isoformat(),
-                "entries_count": len(day_entries),
-                "calories": day_sum["calories"],
-                "protein": day_sum["protein"],
-                "fat": day_sum["fat"],
-                "carbs": day_sum["carbs"],
+                "date": selected_day,
+                "date_str": selected_day.isoformat(),
+                "entries_count": len(entries),
+                **totals,
             }
         )
-
     return summaries

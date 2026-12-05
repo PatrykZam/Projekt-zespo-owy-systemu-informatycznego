@@ -1,90 +1,105 @@
+"""Main Streamlit application for CalorieTracker."""
+
 import streamlit as st
+
 from modules.auth.auth import show_auth_page
 from modules.calculator.calculator_ui import show_calculator
+from modules.database import init_db
+from modules.diary import render_diary_module
+
 
 st.set_page_config(
     page_title="CalorieTracker",
     page_icon="🥗",
-    layout="centered"
+    layout="centered",
 )
 
-# Stan logowania i aktualnego widoku
-if "logged_in" not in st.session_state:
-    st.session_state["logged_in"] = False
-if "username" not in st.session_state:
-    st.session_state["username"] = None
-if "user_id" not in st.session_state:
-    st.session_state["user_id"] = None
-if "show_login" not in st.session_state:
-    st.session_state["show_login"] = False
+
+@st.cache_resource
+def initialize_database():
+    """Initialize the persistent SQLite database once per app process."""
+    init_db()
+    return True
 
 
 def wyloguj():
+    """Clear the authenticated user's session."""
     st.session_state["logged_in"] = False
     st.session_state["username"] = None
     st.session_state["user_id"] = None
     st.session_state["show_login"] = False
+
+    # Clear calculator and diary UI state when the account changes.
+    for key in [
+        key for key in st.session_state
+        if key.startswith(("mod02_", "mod04_"))
+    ]:
+        st.session_state.pop(key, None)
     st.rerun()
 
 
 def main():
-    zalogowany = st.session_state["logged_in"]
+    try:
+        initialize_database()
+    except Exception as error:
+        st.error("Nie udało się uruchomić bazy danych SQLite.")
+        st.exception(error)
+        st.stop()
 
-    # Gość może przejść do logowania i wrócić do kalkulatora.
-    if not zalogowany and st.session_state["show_login"]:
+    for key, default in (
+        ("logged_in", False),
+        ("username", None),
+        ("user_id", None),
+        ("show_login", False),
+    ):
+        if key not in st.session_state:
+            st.session_state[key] = default
+
+    logged_in = bool(st.session_state["logged_in"])
+
+    if not logged_in and st.session_state["show_login"]:
         if st.button("← Wróć do kalkulatora"):
             st.session_state["show_login"] = False
             st.rerun()
-
         show_auth_page()
         return
 
-    # Górny pasek jest widoczny dla gości i zalogowanych.
-    lewa, prawa = st.columns([3, 1], vertical_alignment="center")
-
-    with lewa:
+    left, right = st.columns([3, 1], vertical_alignment="center")
+    with left:
         st.markdown("### 🥗 CalorieTracker")
-
-    with prawa:
-        if zalogowany:
+    with right:
+        if logged_in:
             if st.button("Wyloguj się", use_container_width=True):
                 wyloguj()
-        else:
-            if st.button(
-                "Zaloguj się",
-                type="primary",
-                use_container_width=True
-            ):
-                st.session_state["show_login"] = True
-                st.rerun()
+        elif st.button("Zaloguj się", type="primary", use_container_width=True):
+            st.session_state["show_login"] = True
+            st.rerun()
 
-    # Kalkulator działa bez logowania.
-    if not zalogowany:
+    if not logged_in:
         st.caption(
             "Tryb gościa — kalkulator jest dostępny bez konta. "
-            "Zaloguj się, aby korzystać z dziennika, celów i historii."
+            "Zaloguj się, aby zapisywać produkty, prowadzić dziennik i ustawiać cele."
         )
         show_calculator()
         return
 
-    # Pozostałe funkcje są dostępne po zalogowaniu.
+    user_id = st.session_state.get("user_id")
+    if user_id is None:
+        st.error("Sesja logowania nie zawiera identyfikatora użytkownika. Zaloguj się ponownie.")
+        st.session_state["logged_in"] = False
+        st.stop()
+
     with st.sidebar:
-        st.write(f"👤 Zalogowano jako: **{st.session_state['username']}**")
+        st.write(f'👤 Zalogowano jako: **{st.session_state["username"]}**')
         menu = st.radio(
             "Nawigacja",
-            ["🧮 Kalkulator porcji", "📔 Dziennik żywieniowy", "🎯 Cele i historia"]
+            ["🧮 Kalkulator porcji", "📔 Dziennik, cele i historia"],
         )
 
     if menu == "🧮 Kalkulator porcji":
         show_calculator()
-
-    elif menu == "📔 Dziennik żywieniowy":
-        st.header("📔 Twój dziennik żywieniowy")
-        st.info("Miejsce na moduł MOD-04 (Dziennik posiłków - Osoba 4)")
-
-    elif menu == "🎯 Cele i historia":
-        st.header("🎯 Dzienne cele i historia")
-        st.info("Miejsce na moduł MOD-04 (Cele i historia - Osoba 4)")
+    else:
+        render_diary_module(int(user_id))
 
 
 if __name__ == "__main__":
