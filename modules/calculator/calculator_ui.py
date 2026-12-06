@@ -459,8 +459,8 @@ def _saved_products_view():
         return
     if not products:
         st.info(
-            "Nie masz jeszcze zapisanych produktów. Wpisz produkt z etykiety "
-            "i zapisz go do dziennika — pojawi się również tutaj."
+            "Nie masz jeszcze produktów w katalogu. Wpisz produkt z etykiety "
+            "i użyj przycisku „Zapisz w moich produktach”."
         )
         return
 
