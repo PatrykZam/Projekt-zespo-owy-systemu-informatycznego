@@ -7,7 +7,7 @@ import sqlite3
 import streamlit as st
 
 from modules.calculator.calculator_logic import przelicz_wartosci
-from modules.database import create_food_entry, create_product, list_products, update_product
+from modules.database import create_food_entry, create_product, list_products, list_food_entries, update_product
 
 
 def formatuj(liczba):
@@ -403,7 +403,31 @@ def _saved_products_view():
         return
 
     try:
-        products = list_products(int(st.session_state["user_id"]))
+        user_id = int(st.session_state["user_id"])
+        products = list_products(user_id)
+        # Reczne wpisy sprzed integracji katalogu sa tez dostepne do ponownego uzycia.
+        known = {(p["name"].casefold(), p["reference_unit"]) for p in products}
+        for entry in list_food_entries(user_id):
+            unit = entry["unit"]
+            ref = "g" if unit in ("g", "kg") else "ml"
+            signature = (entry["product_name"].casefold(), ref)
+            if signature in known:
+                continue
+            base_amount = float(entry["quantity"]) * (1000 if unit in ("kg", "l") else 1)
+            if base_amount <= 0:
+                continue
+            multiplier = 100 / base_amount
+            products.append({
+                "id": -int(entry["id"]),
+                "name": entry["product_name"],
+                "reference_unit": ref,
+                "kcal_per_100": float(entry["kcal"]) * multiplier,
+                "protein_g_per_100": float(entry["protein_g"]) * multiplier,
+                "fat_g_per_100": float(entry["fat_g"]) * multiplier,
+                "carbs_g_per_100": float(entry["carbs_g"]) * multiplier,
+                "from_diary": True,
+            })
+            known.add(signature)
     except (ValueError, sqlite3.Error) as error:
         st.error(f"Nie udało się odczytać produktów: {error}")
         return
@@ -431,7 +455,8 @@ def _saved_products_view():
                 selected = st.selectbox(
                     "Produkt", options=list(by_id),
                     format_func=lambda i: (
-                        f'{by_id[i]["name"]} · na 100 {by_id[i]["reference_unit"]}'
+                        f'{by_id[i]["name"]} · na 100 {by_id[i]["reference_unit"]}' +
+                        (" (z dziennika)" if by_id[i].get("from_diary") else "")
                     ),
                     key="mod02_saved_product",
                 )
@@ -444,7 +469,7 @@ def _saved_products_view():
                 )
                 amount = st.number_input(
                     f"Wielkość porcji ({unit})",
-                    min_value=0.01,
+                    min_value=0.01, value=100.0 if unit in ("g", "ml") else 0.1,
                     step=0.1, format="%.2f",
                     key=f"mod02_saved_amount_{unit}",
                 )
