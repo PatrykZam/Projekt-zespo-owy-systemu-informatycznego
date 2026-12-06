@@ -1,16 +1,13 @@
-"""Streamlit interface for the portion and nutrition calculator."""
+"""Responsywny kalkulator wartości odżywczych CalorieTracker (MOD-02)."""
+
 from datetime import date
+from html import escape
 import sqlite3
 
 import streamlit as st
 
 from modules.calculator.calculator_logic import przelicz_wartosci
-from modules.database import (
-    create_food_entry,
-    create_product,
-    list_products,
-    update_product,
-)
+from modules.database import create_food_entry, create_product, list_products, update_product
 
 
 def formatuj(liczba):
@@ -19,6 +16,7 @@ def formatuj(liczba):
 
 def wyczysc_wynik():
     st.session_state.pop("mod02_wynik", None)
+    st.session_state["mod02_widok"] = "formularz"
 
 
 def _save_result_to_diary(wynik, consumed_on):
@@ -67,232 +65,513 @@ def _save_result_to_diary(wynik, consumed_on):
     )
 
 
-def show_calculator():
-    if "mod02_widok" not in st.session_state:
-        st.session_state["mod02_widok"] = "formularz"
+def _nowy_produkt():
+    """Usuwa robocze dane, aby rozpocząć kolejne obliczenie."""
+    for klucz in [
+        "mod02_wynik", "mod02_draft", "mod02_przywroc_edycje",
+        "mod02_saved_entry_id", "mod02_saved_signature", "mod02_data_spozycia",
+        "mod02_podstawa", "mod02_jednostka", "mod02_nazwa",
+        "mod02_kcal", "mod02_bialko", "mod02_tluszcze",
+        "mod02_weglowodany", "mod02_ilosc_g", "mod02_ilosc_kg",
+        "mod02_ilosc_ml", "mod02_ilosc_l",
+    ]:
+        st.session_state.pop(klucz, None)
+    st.session_state["mod02_widok"] = "formularz"
 
-    if st.session_state.pop("mod02_przywroc_edycje", False):
-        for klucz, wartosc in st.session_state.get("mod02_draft", {}).items():
-            st.session_state[klucz] = wartosc
 
+def _style():
+    """Spokojna paleta również w ciemnym motywie; kolory makro mają stałą semantykę."""
     st.markdown("""
         <style>
+        .stMainBlockContainer { max-width: 1180px !important; }
+
+        .ct-page-title {
+            margin: 6px 0 2px;
+            font-size: clamp(1.7rem, 3.2vw, 2.25rem);
+            line-height: 1.16;
+            letter-spacing: -.035em;
+            font-weight: 780;
+        }
+        .ct-page-subtitle { opacity: .7; font-size: .93rem; margin: 5px 0 22px; }
+        .ct-intro-label {
+            color: #0d9488;
+            text-transform: uppercase;
+            letter-spacing: .11em;
+            font-weight: 750;
+            font-size: .73rem;
+            margin-bottom: 5px;
+        }
+        .ct-panel-title { font-size: 1.13rem; font-weight: 740; margin: 0 0 4px; }
+        .ct-panel-desc { opacity: .64; font-size: .85rem; margin-bottom: 15px; }
+
+        .st-key-mod02_formularz {
+            border-radius: 20px;
+            border: 1px solid rgba(123, 140, 157, .20);
+            background: rgba(130, 146, 160, .045);
+            padding: 21px 23px 15px;
+        }
         .st-key-mod02_formularz [data-testid="stForm"] {
-            border: 1px solid rgba(110, 180, 140, 0.25);
-            border-radius: 18px;
-            padding: 24px;
+            border: none !important;
+            padding: 0 !important;
+            background: transparent !important;
         }
-        .st-key-mod02_wyniki [data-testid="stMetric"] {
-            background: rgba(70, 150, 110, 0.10);
-            border: 1px solid rgba(110, 180, 140, 0.20);
-            border-radius: 15px;
-            padding: 18px;
+        .st-key-mod02_formularz [data-testid="stVerticalBlock"] {
+            gap: .65rem;
         }
-        .st-key-mod02_wyniki [data-testid="stMetricValue"] {
+        .st-key-mod02_formularz button[kind="primary"] {
+            border: 0 !important;
+            background: linear-gradient(110deg, #0d9488, #2563eb) !important;
+            color: #fff !important;
             font-weight: 700;
+        }
+        .st-key-mod02_formularz button[kind="primary"]:hover {
+            filter: brightness(.96);
+        }
+        .st-key-mod02_wyniki {
+            border-radius: 20px;
+            border: 1px solid rgba(123, 140, 157, .19);
+            padding: 22px;
+            background: rgba(130, 146, 160, .035);
+        }
+        .ct-empty {
+            min-height: 245px;
+            padding: 42px 12px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+            justify-content: center;
+            gap: 12px;
+        }
+        .ct-empty-symbol {
+            font-size: 1.8rem; color: #0d9488;
+            width: 62px; height: 62px; border-radius: 18px;
+            background: rgba(13, 148, 136, .09);
+            display: flex; justify-content: center; align-items: center;
+        }
+        .ct-empty-title { font-weight: 720; font-size: 1.1rem; }
+        .ct-empty-description { max-width: 30ch; opacity: .65; font-size: .9rem; }
+        .ct-result-heading {
+            font-size: clamp(1.28rem, 2.8vw, 1.65rem);
+            font-weight: 760; letter-spacing: -.02em; overflow-wrap: anywhere;
+        }
+        .ct-portion { margin: 5px 0 17px; opacity: .66; font-size: .9rem; }
+        .ct-calories {
+            background: linear-gradient(115deg, rgba(13, 148, 136, .14), rgba(37, 99, 235, .09));
+            border: 1px solid rgba(13, 148, 136, .2);
+            border-radius: 18px;
+            padding: 23px 24px;
+            margin-bottom: 18px;
+        }
+        .ct-calories-label { font-weight: 630; font-size: .88rem; opacity: .8; }
+        .ct-calories-value {
+            font-size: clamp(2.35rem, 5vw, 3.15rem);
+            line-height: 1.18; letter-spacing: -.045em;
+            font-weight: 780; font-variant-numeric: tabular-nums;
+            margin-top: 6px;
+        }
+        .ct-calories-unit { font-size: 1rem; font-weight: 600; opacity: .75; }
+        .ct-macro-list { display: grid; gap: 10px; }
+        .ct-macro {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            column-gap: 12px; row-gap: 11px;
+            background: rgba(130, 146, 160, .055);
+            border: 1px solid rgba(126, 142, 159, .12);
+            border-radius: 13px;
+            padding: 14px 16px;
+        }
+        .ct-macro-name { font-weight: 670; font-size: .92rem; }
+        .ct-macro-name:before {
+            content: ""; width: 10px; height: 10px;
+            border-radius: 50%; display: inline-block;
+            margin-right: 10px;
+        }
+        .ct-macro-value { font-weight: 740; font-variant-numeric: tabular-nums; }
+        .ct-macro-line { width: 100%; height: 4px; border-radius: 4px; grid-column: 1 / -1; opacity: .85; }
+        .ct-protein .ct-macro-name:before, .ct-protein .ct-macro-line { background: #3b82f6; }
+        .ct-fat .ct-macro-name:before, .ct-fat .ct-macro-line { background: #f59e0b; }
+        .ct-carbs .ct-macro-name:before, .ct-carbs .ct-macro-line { background: #a855f7; }
+
+        /* Tryb wyniku na telefonie: nie trzeba przewijać ponownie całego formularza. */
+        @media (max-width: 640px) {
+            .stMainBlockContainer { padding-left: 1rem !important; padding-right: 1rem !important; }
+            .ct-page-subtitle { margin-bottom: 14px; }
+            .st-key-mod02_formularz { padding: 16px 16px 10px; border-radius: 16px; }
+            .st-key-mod02_wyniki { padding: 16px; border-radius: 16px; }
+            .ct-calories { padding: 20px; }
+            .st-key-mod02_layout_wynik .st-key-mod02_formularz { display: none !important; }
+            .st-key-mod02_layout_formularz .st-key-mod02_wyniki { display: none !important; }
+        }
+
+        /* Wyrownanie paneli w widoku desktop i brak pozornych paskow postepu. */
+        @media (min-width: 641px) {
+            .st-key-mod02_formularz, .st-key-mod02_wyniki {
+                min-height: 590px;
+                box-sizing: border-box;
+            }
+        }
+        .ct-macro-list { grid-template-columns: repeat(3, minmax(0,1fr)); gap: 9px; }
+        .ct-macro {
+            min-width: 0;
+            display: block;
+            padding: 14px 12px;
+            border: 1px solid rgba(126,142,159,.16);
+            background: rgba(130,146,160,.045);
+        }
+        .ct-macro-name { font-size: .79rem; white-space: nowrap; }
+        .ct-macro-name:before { width: 8px; height: 8px; margin-right: 6px; vertical-align: 1px; }
+        .ct-macro-value { font-size: 1.27rem; margin-top: 11px; }
+        .ct-macro-line { display: none; }
+        .ct-calories {
+            background: linear-gradient(115deg, rgba(13,148,136,.17), rgba(37,99,235,.10));
+            border-color: rgba(13,148,136,.2);
+        }
+        /* Streamlit ma w ustawieniach domyslny czerwony akcent.
+           Ujednolicamy podstawowe przyciski niezaleznie od motywu uzytkownika. */
+        .stApp button[data-testid^="stBaseButton-primary"],
+        .stApp [data-testid="stFormSubmitButton"] button {
+            background: #0d9488 !important;
+            border-color: #0d9488 !important;
+            color: white !important;
+            box-shadow: none !important;
+        }
+        .stApp button[data-testid^="stBaseButton-primary"]:hover,
+        .stApp [data-testid="stFormSubmitButton"] button:hover {
+            background: #0f766e !important;
+            border-color: #0f766e !important;
+        }
+        /* Streamlit/BaseWeb: radio ma osobny rysowany okrag i srodek. */
+        .st-key-mod02_formularz [data-testid="stRadio"] input,
+        .st-key-mod02_formularz [data-testid="stRadio"] input[type="radio"] {
+            accent-color: #0d9488 !important;
+        }
+        .st-key-mod02_formularz [data-testid="stRadio"] label[data-baseweb="radio"]:has(input:checked) > div:first-child,
+        .st-key-mod02_formularz [data-testid="stRadio"] label[data-baseweb="radio"] input:checked + div,
+        .st-key-mod02_formularz [data-testid="stRadio"] [role="radio"][aria-checked="true"] > div:first-child {
+            background-color: #0d9488 !important;
+            border-color: #0d9488 !important;
+        }
+        .st-key-mod02_formularz [data-testid="stRadio"] label[data-baseweb="radio"]:has(input:checked) > div:first-child > div {
+            background-color: white !important;
+        }
+        /* Trzy proste kafle wyboru sposobu dodawania produktu. */
+        .st-key-mod02_source [data-testid="stButton"] button {
+            width: 100%;
+            min-height: 66px;
+            background: rgba(130,146,160,.035);
+            border: 1px solid rgba(126,142,159,.22);
+            border-radius: 14px;
+            color: inherit;
+            font-size: .9rem;
+            font-weight: 650;
+            padding: 10px 6px;
+        }
+        .st-key-mod02_source [data-testid="stButton"] button:hover {
+            border-color: rgba(13,148,136,.6);
+            color: inherit;
+        }
+        .st-key-mod02_source [class*="st-key-mod02_mode_active"] button {
+            background: rgba(13,148,136,.11) !important;
+            border-color: rgba(13,148,136,.65) !important;
+            color: inherit !important;
+        }
+        @media (min-width: 641px) and (max-width: 950px) {
+            .ct-macro-list { grid-template-columns: 1fr; }
+        }
+        @media (max-width: 640px) {
+            .st-key-mod02_source [data-testid="stButton"] button {
+                min-height: 53px;
+                font-size: .78rem;
+                padding: 8px 4px;
+            }
+            .ct-macro-list { grid-template-columns: 1fr; }
+            .ct-macro {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+            }
+            .ct-macro-value { margin-top: 0; font-size: 1.15rem; }
         }
         </style>
     """, unsafe_allow_html=True)
 
-    st.caption("CALORIETRACKER  /  MOD-02")
-    st.title("🥗 Kalkulator wartości odżywczych")
-    st.write(
-        "Przepisz wartości z etykiety i sprawdź, "
-        "ile kalorii oraz makroskładników zawiera Twoja porcja."
-    )
 
-    if (
-        st.session_state["mod02_widok"] == "wynik"
-        and "mod02_wynik" in st.session_state
-    ):
-        wynik = st.session_state["mod02_wynik"]
+def _wynik():
+    """Pokazuje wynik lub czytelną informację przed pierwszym obliczeniem."""
+    wynik = st.session_state.get("mod02_wynik")
+    with st.container(key="mod02_wyniki"):
+        if not wynik:
+            st.markdown("""
+                <div class="ct-empty">
+                    <div class="ct-empty-symbol" aria-hidden="true">∑</div>
+                    <div class="ct-empty-title">Twój wynik pojawi się tutaj</div>
+                    <div class="ct-empty-description">
+                        Uzupełnij dane produktu, wybierz porcję i kliknij „Oblicz”.
+                    </div>
+                </div>
+            """, unsafe_allow_html=True)
+            return
 
-        with st.container(key="mod02_wyniki"):
-            st.subheader(wynik["nazwa"])
-            st.caption(
-                f'Wartości dla porcji: {formatuj(wynik["ilosc"])} '
-                f'{wynik["jednostka"]}'
-            )
-            st.metric("🔥 Łączna energia", f'{formatuj(wynik["kcal"])} kcal')
-
-            kol1, kol2, kol3 = st.columns(3)
-            kol1.metric("🥩 Białko", f'{formatuj(wynik["bialko"])} g')
-            kol2.metric("🥑 Tłuszcze", f'{formatuj(wynik["tluszcze"])} g')
-            kol3.metric("🌾 Węglowodany", f'{formatuj(wynik["weglowodany"])} g')
-
-            if st.session_state.get("logged_in") and st.session_state.get("user_id"):
-                consumed_on = st.date_input(
-                    "Data spożycia",
-                    value=date.today(),
-                    key="mod02_data_spozycia",
-                )
-                save_signature = (
-                    wynik["nazwa"],
-                    wynik["ilosc"],
-                    wynik["jednostka"],
-                    wynik["kcal"],
-                    wynik["bialko"],
-                    wynik["tluszcze"],
-                    wynik["weglowodany"],
-                    consumed_on.isoformat(),
-                    st.session_state.get("user_id"),
-                )
-                if st.session_state.get("mod02_saved_signature") == save_signature:
-                    st.success(
-                        "Ta porcja została już zapisana. Znajdziesz ją w zakładce "
-                        "„Dziennik żywieniowy”."
-                    )
-                elif st.button(
-                    "💾 Zapisz produkt w dzienniku",
-                    type="primary",
-                    use_container_width=True,
-                    key="mod02_zapisz_do_dziennika",
-                ):
-                    try:
-                        entry_id = _save_result_to_diary(wynik, consumed_on)
-                        st.session_state["mod02_saved_entry_id"] = entry_id
-                        st.session_state["mod02_saved_signature"] = save_signature
-                        st.success("Produkt i porcja zostały zapisane w bazie danych.")
-                        st.rerun()
-                    except (ValueError, sqlite3.Error) as error:
-                        st.error(f"Nie udało się zapisać produktu: {error}")
-            else:
-                st.info(
-                    "Tryb gościa: obliczenia są dostępne bez konta, ale zapisywanie "
-                    "do dziennika wymaga zalogowania."
-                )
-
-            st.divider()
-            edycja, nowy = st.columns(2)
-            with edycja:
-                if st.button("✏️ Edytuj produkt", use_container_width=True, key="mod02_edytuj"):
-                    st.session_state["mod02_widok"] = "formularz"
-                    st.session_state["mod02_przywroc_edycje"] = True
-                    st.session_state.pop("mod02_saved_entry_id", None)
-                    st.session_state.pop("mod02_saved_signature", None)
-                    st.rerun()
-
-            with nowy:
-                if st.button(
-                    "➕ Nowy produkt",
-                    use_container_width=True,
-                    type="primary",
-                    key="mod02_nowy",
-                ):
-                    wyczysc_wynik()
-                    st.session_state.pop("mod02_draft", None)
-                    st.session_state.pop("mod02_przywroc_edycje", None)
-                    st.session_state.pop("mod02_saved_entry_id", None)
-                    st.session_state.pop("mod02_saved_signature", None)
-                    for klucz in [
-                        "mod02_podstawa", "mod02_jednostka", "mod02_nazwa",
-                        "mod02_kcal", "mod02_bialko", "mod02_tluszcze",
-                        "mod02_weglowodany", "mod02_ilosc_g", "mod02_ilosc_kg",
-                        "mod02_ilosc_ml", "mod02_ilosc_l", "mod02_data_spozycia",
-                    ]:
-                        st.session_state.pop(klucz, None)
-                    st.session_state["mod02_widok"] = "formularz"
-                    st.rerun()
-        return
-
-    with st.container(key="mod02_formularz"):
-        st.subheader("📦 Dane produktu")
-        podstawa = st.radio(
-            "Wartości na etykiecie podane dla:",
-            ["100 g", "100 ml"],
-            horizontal=True,
-            key="mod02_podstawa",
-            on_change=wyczysc_wynik,
+        produkt = escape(str(wynik["nazwa"]))
+        porcja = escape(f"{formatuj(wynik['ilosc'])} {wynik['jednostka']}")
+        st.markdown(
+            '<div class="ct-intro-label">Obliczona porcja</div>'
+            f'<div class="ct-result-heading">{produkt}</div>'
+            f'<div class="ct-portion">{porcja} · wartości dla całej porcji</div>',
+            unsafe_allow_html=True,
         )
-        st.subheader("⚖️ Wielkość porcji")
-        jednostki = ["g", "kg"] if podstawa == "100 g" else ["ml", "l"]
-        jednostka = st.selectbox(
-            "Jednostka spożytej ilości",
-            jednostki,
-            key="mod02_jednostka",
-            on_change=wyczysc_wynik,
-        )
+        st.markdown(f"""
+            <div class="ct-calories">
+                <div class="ct-calories-label">Kalorie</div>
+                <div class="ct-calories-value">{formatuj(wynik['kcal'])}
+                    <span class="ct-calories-unit">kcal</span>
+                </div>
+            </div>
+            <div class="ct-macro-list" aria-label="Makroskładniki">
+                <div class="ct-macro ct-protein">
+                    <div class="ct-macro-name">Białko</div>
+                    <div class="ct-macro-value">{formatuj(wynik['bialko'])} g</div>
+                </div>
+                <div class="ct-macro ct-fat">
+                    <div class="ct-macro-name">Tłuszcze</div>
+                    <div class="ct-macro-value">{formatuj(wynik['tluszcze'])} g</div>
+                </div>
+                <div class="ct-macro ct-carbs">
+                    <div class="ct-macro-name">Węglowodany</div>
+                    <div class="ct-macro-value">{formatuj(wynik['weglowodany'])} g</div>
+                </div>
+            </div>
+        """, unsafe_allow_html=True)
 
-        with st.form("mod02_form"):
-            nazwa = st.text_input(
-                "Nazwa produktu",
-                placeholder="Np. Skyr naturalny",
-                key="mod02_nazwa",
+        st.caption("Wartości dla wybranej porcji — nie na 100 g/ml.")
+        if st.session_state.get("logged_in") and st.session_state.get("user_id"):
+            consumed_on = st.date_input(
+                "Data spożycia",
+                value=date.today(),
+                key="mod02_data_spozycia",
             )
-            st.caption(f"Wartości odżywcze na {podstawa}")
-            col1, col2 = st.columns(2)
-            with col1:
-                kcal = st.number_input(
-                    "Kalorie (kcal)", key="mod02_kcal",
-                    min_value=0.0, step=1.0, format="%.2f",
-                )
-                bialko = st.number_input(
-                    "Białko (g)", key="mod02_bialko",
-                    min_value=0.0, step=0.1, format="%.2f",
-                )
-            with col2:
-                tluszcze = st.number_input(
-                    "Tłuszcze (g)", key="mod02_tluszcze",
-                    min_value=0.0, step=0.1, format="%.2f",
-                )
-                weglowodany = st.number_input(
-                    "Węglowodany (g)", key="mod02_weglowodany",
-                    min_value=0.0, step=0.1, format="%.2f",
-                )
-
-            domyslna_ilosc = 100.0 if jednostka in ["g", "ml"] else 0.1
-            ilosc_key = f"mod02_ilosc_{jednostka}"
-            if ilosc_key not in st.session_state:
-                st.session_state[ilosc_key] = domyslna_ilosc
-            ilosc = st.number_input(
-                f"Spożyta ilość ({jednostka})",
-                min_value=0.01, step=0.1, format="%.2f", key=ilosc_key,
+            save_signature = (
+                wynik["nazwa"],
+                wynik["ilosc"],
+                wynik["jednostka"],
+                wynik["kcal"],
+                wynik["bialko"],
+                wynik["tluszcze"],
+                wynik["weglowodany"],
+                consumed_on.isoformat(),
+                st.session_state.get("user_id"),
             )
-            oblicz = st.form_submit_button(
-                "🧮 Oblicz wartości odżywcze",
+            if st.session_state.get("mod02_saved_signature") == save_signature:
+                st.success(
+                    "Ta porcja została już zapisana. Znajdziesz ją w zakładce "
+                    "„Dziennik żywieniowy”."
+                )
+            elif st.button(
+                "💾 Zapisz produkt w dzienniku",
                 type="primary",
                 use_container_width=True,
+                key="mod02_zapisz_do_dziennika",
+            ):
+                try:
+                    entry_id = _save_result_to_diary(wynik, consumed_on)
+                    st.session_state["mod02_saved_entry_id"] = entry_id
+                    st.session_state["mod02_saved_signature"] = save_signature
+                    st.success("Produkt i porcja zostały zapisane w bazie danych.")
+                    st.rerun()
+                except (ValueError, sqlite3.Error) as error:
+                    st.error(f"Nie udało się zapisać produktu: {error}")
+        else:
+            st.info(
+                "Tryb gościa: obliczenia są dostępne bez konta, ale zapisywanie "
+                "do dziennika wymaga zalogowania."
             )
 
-    if oblicz:
-        if not nazwa.strip():
-            st.error("Wprowadź nazwę produktu.")
-            wyczysc_wynik()
-        else:
-            try:
-                wyniki = przelicz_wartosci(
-                    kcal, bialko, tluszcze, weglowodany, ilosc, jednostka,
-                )
-                st.session_state["mod02_wynik"] = {
-                    "nazwa": nazwa.strip(),
-                    "ilosc": ilosc,
-                    "jednostka": jednostka,
-                    "podstawa": podstawa,
-                    "wartosci_na_100": {
-                        "kcal": float(kcal),
-                        "bialko": float(bialko),
-                        "tluszcze": float(tluszcze),
-                        "weglowodany": float(weglowodany),
-                    },
-                    **wyniki,
-                }
-                st.session_state["mod02_draft"] = {
-                    "mod02_podstawa": podstawa,
-                    "mod02_jednostka": jednostka,
-                    "mod02_nazwa": nazwa,
-                    "mod02_kcal": kcal,
-                    "mod02_bialko": bialko,
-                    "mod02_tluszcze": tluszcze,
-                    "mod02_weglowodany": weglowodany,
-                    f"mod02_ilosc_{jednostka}": ilosc,
-                }
+
+        edycja, nowy = st.columns(2)
+        with edycja:
+            if st.button("Edytuj", key="mod02_edytuj", use_container_width=True):
+                st.session_state["mod02_widok"] = "formularz"
+                st.session_state["mod02_przywroc_edycje"] = True
                 st.session_state.pop("mod02_saved_entry_id", None)
                 st.session_state.pop("mod02_saved_signature", None)
-                st.session_state["mod02_widok"] = "wynik"
                 st.rerun()
-            except ValueError as error:
-                st.error(str(error))
-                wyczysc_wynik()
+        with nowy:
+            if st.button("Nowy produkt", key="mod02_nowy", type="primary",
+                         use_container_width=True):
+                _nowy_produkt()
+                st.rerun()
+
+
+def show_calculator():
+    """Główny widok: po lewej formularz, po prawej wynik; na telefonie kolejno."""
+    if "mod02_widok" not in st.session_state:
+        st.session_state["mod02_widok"] = "formularz"
+    if st.session_state.pop("mod02_przywroc_edycje", False):
+        for klucz, wartosc in st.session_state.get("mod02_draft", {}).items():
+            st.session_state[klucz] = wartosc
+
+    _style()
+    st.markdown("""
+        <div class="ct-intro-label">CalorieTracker / kalkulator</div>
+        <div class="ct-page-title">Policz swoją porcję</div>
+        <div class="ct-page-subtitle">
+            Wpisz wartości z etykiety, a kalkulator przeliczy je na wybraną ilość.
+        </div>
+    """, unsafe_allow_html=True)
+
+    # Trzy sposoby dodawania. Baza i skan sa przygotowane jako widoki informacyjne.
+    if "mod02_source" not in st.session_state:
+        st.session_state["mod02_source"] = "etykieta"
+
+    with st.container(key="mod02_source"):
+        kolumny = st.columns(3, gap="small")
+        for kolumna, kod, etykieta in zip(
+            kolumny,
+            ("etykieta", "baza", "skan"),
+            ("✍️ Z etykiety", "📚 Z zapisanych", "📷 Skan etykiety"),
+        ):
+            with kolumna:
+                aktywny = st.session_state["mod02_source"] == kod
+                with st.container(key=f"mod02_mode_{'active' if aktywny else 'other'}_{kod}"):
+                    if st.button(
+                        etykieta,
+                        key=f"mod02_switch_{kod}",
+                        use_container_width=True,
+                    ):
+                        st.session_state["mod02_source"] = kod
+                        st.session_state["mod02_widok"] = "formularz"
+                        st.rerun()
+
+    with st.container(key=f"mod02_layout_{st.session_state['mod02_widok']}"):
+        if st.session_state["mod02_source"] == "etykieta":
+            lewa, prawa = st.columns([1.08, .92], gap="large", vertical_alignment="top")
+
+            with lewa:
+                with st.container(key="mod02_formularz"):
+                    st.markdown(
+                        '<div class="ct-panel-title">Dane produktu</div>'
+                        '<div class="ct-panel-desc">Podaj informacje z opakowania.</div>',
+                        unsafe_allow_html=True,
+                    )
+
+                    opcja, wybrana_jednostka = st.columns([1.5, 1], gap="small")
+                    with opcja:
+                        podstawa = st.radio(
+                            "Wartości z etykiety dotyczą",
+                            ["100 g", "100 ml"],
+                            horizontal=True,
+                            key="mod02_podstawa",
+                            on_change=wyczysc_wynik,
+                        )
+                    jednostki = ["g", "kg"] if podstawa == "100 g" else ["ml", "l"]
+                    if st.session_state.get("mod02_jednostka") not in jednostki:
+                        st.session_state["mod02_jednostka"] = jednostki[0]
+                    with wybrana_jednostka:
+                        jednostka = st.selectbox(
+                            "Jednostka porcji", jednostki,
+                            key="mod02_jednostka",
+                            on_change=wyczysc_wynik,
+                        )
+
+                    with st.form("mod02_form"):
+                        nazwa = st.text_input(
+                            "Nazwa produktu",
+                            placeholder="Np. skyr pitny waniliowy",
+                            key="mod02_nazwa",
+                        )
+                        st.markdown(f"**Wartości na {podstawa}**")
+                        c1, c2 = st.columns(2, gap="small")
+                        with c1:
+                            kcal = st.number_input(
+                                "Kalorie (kcal)", min_value=0.0, step=1.0,
+                                format="%.2f", key="mod02_kcal",
+                            )
+                            bialko = st.number_input(
+                                "Białko (g)", min_value=0.0, step=0.1,
+                                format="%.2f", key="mod02_bialko",
+                            )
+                        with c2:
+                            tluszcze = st.number_input(
+                                "Tłuszcze (g)", min_value=0.0, step=0.1,
+                                format="%.2f", key="mod02_tluszcze",
+                            )
+                            weglowodany = st.number_input(
+                                "Węglowodany (g)", min_value=0.0, step=0.1,
+                                format="%.2f", key="mod02_weglowodany",
+                            )
+
+                        ilosc_key = f"mod02_ilosc_{jednostka}"
+                        if ilosc_key not in st.session_state:
+                            st.session_state[ilosc_key] = (
+                                100.0 if jednostka in ["g", "ml"] else 0.1
+                            )
+                        ilosc = st.number_input(
+                            f"Wielkość porcji ({jednostka})",
+                            min_value=0.01, step=0.1, format="%.2f",
+                            key=ilosc_key,
+                        )
+
+                        oblicz = st.form_submit_button(
+                            "Oblicz porcję", type="primary",
+                            use_container_width=True,
+                        )
+
+                    if oblicz:
+                        if not nazwa.strip():
+                            st.error("Wprowadź nazwę produktu.")
+                            wyczysc_wynik()
+                        else:
+                            try:
+                                wyniki = przelicz_wartosci(
+                                    kcal, bialko, tluszcze, weglowodany,
+                                    ilosc, jednostka,
+                                )
+                                st.session_state["mod02_wynik"] = {
+                                    "nazwa": nazwa.strip(),
+                                    "ilosc": ilosc,
+                                    "jednostka": jednostka,
+                                    "podstawa": podstawa,
+                                    "wartosci_na_100": {
+                                        "kcal": float(kcal),
+                                        "bialko": float(bialko),
+                                        "tluszcze": float(tluszcze),
+                                        "weglowodany": float(weglowodany),
+                                    },
+                                    **wyniki,
+                                }
+                                st.session_state["mod02_draft"] = {
+                                    "mod02_podstawa": podstawa,
+                                    "mod02_jednostka": jednostka,
+                                    "mod02_nazwa": nazwa,
+                                    "mod02_kcal": kcal,
+                                    "mod02_bialko": bialko,
+                                    "mod02_tluszcze": tluszcze,
+                                    "mod02_weglowodany": weglowodany,
+                                    ilosc_key: ilosc,
+                                }
+                                st.session_state.pop("mod02_saved_entry_id", None)
+                                st.session_state.pop("mod02_saved_signature", None)
+                                st.session_state["mod02_widok"] = "wynik"
+                                st.rerun()
+                            except ValueError as blad:
+                                st.error(str(blad))
+                                wyczysc_wynik()
+
+            with prawa:
+                _wynik()
+
+        elif st.session_state["mod02_source"] == "baza":
+            st.info(
+                "Produkty zapisują się już w bazie SQLite. "
+                "Wyszukiwanie i ponowne używanie zapisanych produktów "
+                "w tym miejscu dodamy w kolejnym etapie."
+            )
+        else:
+            st.info(
+                "Skanowanie etykiet planujemy dodać w kolejnym etapie. "
+                "Ta funkcja jeszcze nie rozpoznaje zdjęć."
+            )
 
 
 if __name__ == "__main__":
