@@ -1,5 +1,6 @@
 """Testy: zapis do katalogu i dziennika to dwie niezależne operacje."""
 import unittest
+from contextlib import ExitStack
 from datetime import date
 from unittest.mock import patch
 
@@ -26,24 +27,22 @@ RESULT = {
 
 class TestSeparateSaveModes(unittest.TestCase):
     def test_saving_catalog_does_not_add_food_entry(self):
-        with (
-            patch.object(ui.st, "session_state", {"user_id": 7}),
-            patch.object(ui, "list_products", return_value=[]),
-            patch.object(ui, "create_product", return_value=91) as save_product,
-            patch.object(ui, "create_food_entry") as save_entry,
-        ):
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(ui.st, "session_state", {"user_id": 7}))
+            stack.enter_context(patch.object(ui, "list_products", return_value=[]))
+            save_product = stack.enter_context(patch.object(ui, "create_product", return_value=91))
+            save_entry = stack.enter_context(patch.object(ui, "create_food_entry"))
             self.assertEqual(ui._save_product_to_catalog(RESULT), 91)
             save_product.assert_called_once()
             self.assertEqual(save_product.call_args.kwargs["kcal_per_100"], 62.0)
             save_entry.assert_not_called()
 
     def test_saving_diary_does_not_add_product(self):
-        with (
-            patch.object(ui.st, "session_state", {"user_id": 7}),
-            patch.object(ui, "list_products", return_value=[]),
-            patch.object(ui, "create_product") as save_product,
-            patch.object(ui, "create_food_entry", return_value=45) as save_entry,
-        ):
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(ui.st, "session_state", {"user_id": 7}))
+            stack.enter_context(patch.object(ui, "list_products", return_value=[]))
+            save_product = stack.enter_context(patch.object(ui, "create_product"))
+            save_entry = stack.enter_context(patch.object(ui, "create_food_entry", return_value=45))
             self.assertEqual(ui._save_result_to_diary(RESULT, date(2026, 12, 7)), 45)
             save_product.assert_not_called()
             save_entry.assert_called_once()
@@ -61,12 +60,11 @@ class TestSeparateSaveModes(unittest.TestCase):
             "fat_g_per_100": 0.2,
             "carbs_g_per_100": 4.5,
         }
-        with (
-            patch.object(ui.st, "session_state", {"user_id": 7}),
-            patch.object(ui, "list_products", return_value=[existing]),
-            patch.object(ui, "update_product") as update_product,
-            patch.object(ui, "create_food_entry", return_value=46) as save_entry,
-        ):
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(ui.st, "session_state", {"user_id": 7}))
+            stack.enter_context(patch.object(ui, "list_products", return_value=[existing]))
+            update_product = stack.enter_context(patch.object(ui, "update_product"))
+            save_entry = stack.enter_context(patch.object(ui, "create_food_entry", return_value=46))
             self.assertEqual(ui._save_result_to_diary(RESULT, date(2026, 12, 7)), 46)
             self.assertEqual(save_entry.call_args.kwargs["product_id"], 91)
             update_product.assert_not_called()
