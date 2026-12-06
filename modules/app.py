@@ -124,22 +124,23 @@ def main():
         show_auth_page()
         return
 
-    left, right = st.columns([5, 1.3], vertical_alignment="center")
-    with left:
-        st.markdown(
-            '<div class="ct-brand"><div class="ct-logo">CT</div>'
-            '<div><div class="ct-brand-text">CalorieTracker</div>'
-            '<div class="ct-brand-sub">Prosto licz kalorie i makroskładniki</div>'
-            '</div></div>',
-            unsafe_allow_html=True,
-        )
-    with right:
-        if logged_in:
-            if st.button("Wyloguj się", use_container_width=True, key="ct_logout"):
-                wyloguj()
-        elif st.button("Zaloguj się", type="primary", use_container_width=True):
-            st.session_state["show_login"] = True
-            st.rerun()
+    with st.container(key="ct_top_header"):
+        left, right = st.columns([5, 1.3], vertical_alignment="center")
+        with left:
+            st.markdown(
+                '<div class="ct-brand"><div class="ct-logo">CT</div>'
+                '<div><div class="ct-brand-text">CalorieTracker</div>'
+                '<div class="ct-brand-sub">Prosto licz kalorie i makroskładniki</div>'
+                '</div></div>',
+                unsafe_allow_html=True,
+            )
+        with right:
+            if logged_in:
+                if st.button("Wyloguj się", use_container_width=True, key="ct_logout"):
+                    wyloguj()
+            elif st.button("Zaloguj się", type="primary", use_container_width=True):
+                st.session_state["show_login"] = True
+                st.rerun()
 
     if not logged_in:
         st.markdown(
