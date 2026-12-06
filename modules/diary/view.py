@@ -8,6 +8,8 @@ from typing import Any
 
 import streamlit as st
 
+from modules.ui_style import page_heading, progress_ring, macro_bars
+
 from .service import (
     calculate_daily_summary,
     delete_diary_entry,
@@ -367,18 +369,17 @@ def _render_goals_and_summary(selected_date: date, user_id: int) -> None:
         return
 
     summary = calculate_daily_summary(entries)
-    st.subheader("Podsumowanie dnia i cele")
-    metric1, metric2, metric3, metric4 = st.columns(4)
-    metric1.metric("Kalorie", f'{summary["calories"]:.0f} kcal')
-    metric2.metric("Białko", f'{summary["protein"]:.1f} g')
-    metric3.metric("Tłuszcze", f'{summary["fat"]:.1f} g')
-    metric4.metric("Węglowodany", f'{summary["carbs"]:.1f} g')
-
-    st.markdown("#### Postęp realizacji celów dziennych")
-    _render_goal_progress("Kalorie", summary["calories"], goals["calories"], "kcal")
-    _render_goal_progress("Białko", summary["protein"], goals["protein"], "g")
-    _render_goal_progress("Tłuszcze", summary["fat"], goals["fat"], "g")
-    _render_goal_progress("Węglowodany", summary["carbs"], goals["carbs"], "g")
+    st.markdown(
+        '<div class="ct-card"><div class="ct-card-title">Postęp realizacji celów</div>'
+        '<div class="ct-dashboard-layout">'
+        + progress_ring(summary["calories"], goals["calories"])
+        + macro_bars(summary, goals)
+        + '</div></div>',
+        unsafe_allow_html=True,
+    )
+    st.caption(
+        "Wartości dla wybranego dnia. Dzienny cel jest taki sam dla każdego dnia."
+    )
 
     with st.expander("Ustaw dzienne cele żywieniowe"):
         with st.form("mod04_goals_form"):
@@ -451,7 +452,8 @@ def _render_history_tab(user_id: int) -> None:
         }
         for row in history
     ]
-    st.dataframe(rows, use_container_width=True, hide_index=True)
+    with st.expander("Zestawienie dni i makroskładników", expanded=False):
+        st.dataframe(rows, use_container_width=True, hide_index=True)
 
     st.caption("Wybierz dzień, aby szybko przejść do jego podglądu:")
     quick_columns = st.columns(min(5, len(history))) if history else []
@@ -466,8 +468,8 @@ def _render_history_tab(user_id: int) -> None:
             )
 
 
-def render_diary_module(user_id: int) -> None:
-    """Render the complete MOD-04 UI for the authenticated numeric user ID."""
+def render_diary_module(user_id: int, section: str = "Dziennik") -> None:
+    """Dziennik, cele i historia jako osobne strony bez zmiany logiki SQLite."""
     try:
         normalized_user_id = int(user_id)
     except (TypeError, ValueError) as error:
@@ -475,26 +477,50 @@ def render_diary_module(user_id: int) -> None:
     if normalized_user_id <= 0:
         raise ValueError("MOD-04 wymaga zalogowanego użytkownika.")
 
-    st.header("Dziennik żywieniowy, cele i historia")
+    titles = {
+        "Dziennik": ("Dziennik żywieniowy", "Dodawaj i poprawiaj produkty z wybranego dnia."),
+        "Cele": ("Twoje cele", "Ustal dzienne kalorie i makroskładniki."),
+        "Historia": ("Historia", "Wybierz dzień i sprawdź wcześniejsze wpisy."),
+    }
+    if section not in titles:
+        section = "Dziennik"
+    title, subtitle = titles[section]
+    page_heading(title, subtitle)
+
     if "mod04_selected_date" not in st.session_state:
         st.session_state["mod04_selected_date"] = date.today()
 
     selected_date = st.date_input(
-        "Wybierz datę dziennika",
+        "Dzień do wyświetlenia",
         value=st.session_state["mod04_selected_date"],
         max_value=date.today(),
         key="mod04_date_picker",
     )
     st.session_state["mod04_selected_date"] = selected_date
 
-    diary_tab, goals_tab, history_tab = st.tabs(
-        ["Dziennik", "Cele dzienne", "Historia"]
-    )
-    with diary_tab:
+    if section == "Dziennik":
         _render_add_entry_form(selected_date, normalized_user_id)
         st.divider()
         _render_entries_list(selected_date, normalized_user_id)
-    with goals_tab:
+    elif section == "Cele":
         _render_goals_and_summary(selected_date, normalized_user_id)
-    with history_tab:
+    elif section == "Historia":
+        # Wybrany dzien i jego wynik sa widoczne od razu; cala tabela w rozwijalnym panelu.
+        try:
+            entries = get_diary_entries(selected_date, normalized_user_id)
+            goals = get_daily_goals(normalized_user_id)
+        except (ValueError, sqlite3.Error) as error:
+            st.error(f"Nie udało się odczytać historii: {error}")
+            return
+        summary = calculate_daily_summary(entries)
+        st.markdown(
+            '<div class="ct-card"><div class="ct-card-title">Bilans wybranego dnia</div>'
+            '<div class="ct-dashboard-layout">'
+            + progress_ring(summary["calories"], goals["calories"])
+            + macro_bars(summary, goals)
+            + '</div></div>',
+            unsafe_allow_html=True,
+        )
+        _render_entries_list(selected_date, normalized_user_id)
+        st.divider()
         _render_history_tab(normalized_user_id)
