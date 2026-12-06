@@ -11,6 +11,7 @@ def _start_user_session(user_id: int, username: str) -> None:
     st.session_state["username"] = username
     st.session_state["user_id"] = int(user_id)
     st.session_state["show_login"] = False
+    st.session_state["ct_page"] = "Strona główna"
 
 
 def show_auth_page():
