@@ -101,7 +101,8 @@ def _nowy_produkt():
         "mod02_saved_product", "mod02_saved_query", "mod02_saved_unit",
         "mod02_saved_amount_g", "mod02_saved_amount_kg",
         "mod02_saved_amount_ml", "mod02_saved_amount_l",
-        "mod02_saved_entry_id", "mod02_saved_signature", "mod02_data_spozycia",
+        "mod02_saved_entry_id", "mod02_saved_signature",
+        "mod02_saved_catalog_signature", "mod02_data_spozycia",
         "mod02_podstawa", "mod02_jednostka", "mod02_nazwa",
         "mod02_kcal", "mod02_bialko", "mod02_tluszcze",
         "mod02_weglowodany", "mod02_ilosc_g", "mod02_ilosc_kg",
@@ -369,41 +370,64 @@ def _wynik():
 
         st.caption("Wartości dla wybranej porcji — nie na 100 g/ml.")
         if st.session_state.get("logged_in") and st.session_state.get("user_id"):
+            st.markdown("#### Co chcesz zapisać?")
+            catalog_signature = _catalog_signature(wynik)
+            saved_to_catalog = (
+                st.session_state.get("mod02_saved_catalog_signature")
+                == catalog_signature
+            )
+            if saved_to_catalog:
+                st.success("Produkt zapisany w „Z zapisanych”.")
+
+            if st.button(
+                "Zapisz w moich produktach",
+                use_container_width=True,
+                disabled=saved_to_catalog,
+                key="mod02_save_catalog",
+            ):
+                try:
+                    _save_product_to_catalog(wynik)
+                    st.session_state["mod02_saved_catalog_signature"] = catalog_signature
+                    st.rerun()
+                except (ValueError, sqlite3.Error, RuntimeError) as error:
+                    st.error(f"Nie udało się zapisać produktu: {error}")
+            st.caption(
+                "Zapisuje na Twoim koncie do ponownego użycia. "
+                "Nie dolicza kalorii do dnia."
+            )
+
             consumed_on = st.date_input(
-                "Data spożycia",
-                value=date.today(),
-                key="mod02_data_spozycia",
+                "Dzień spożycia", value=date.today(), key="mod02_data_spozycia",
             )
             save_signature = (
-                wynik["nazwa"],
-                wynik["ilosc"],
-                wynik["jednostka"],
-                wynik["kcal"],
-                wynik["bialko"],
-                wynik["tluszcze"],
-                wynik["weglowodany"],
-                consumed_on.isoformat(),
+                wynik["nazwa"], wynik["ilosc"], wynik["jednostka"],
+                wynik["kcal"], wynik["bialko"], wynik["tluszcze"],
+                wynik["weglowodany"], consumed_on.isoformat(),
                 st.session_state.get("user_id"),
             )
-            if st.session_state.get("mod02_saved_signature") == save_signature:
-                st.success(
-                    "Ta porcja została już zapisana. Znajdziesz ją w zakładce "
-                    "„Dziennik żywieniowy”."
-                )
-            elif st.button(
-                "💾 Zapisz produkt w dzienniku",
+            saved_to_diary = (
+                st.session_state.get("mod02_saved_signature") == save_signature
+            )
+            if saved_to_diary:
+                st.success(f"Porcja dodana do dziennika na {consumed_on:%d.%m.%Y}.")
+            if st.button(
+                "Dodaj porcję do dziennika",
                 type="primary",
                 use_container_width=True,
+                disabled=saved_to_diary,
                 key="mod02_zapisz_do_dziennika",
             ):
                 try:
                     entry_id = _save_result_to_diary(wynik, consumed_on)
                     st.session_state["mod02_saved_entry_id"] = entry_id
                     st.session_state["mod02_saved_signature"] = save_signature
-                    st.success("Produkt i porcja zostały zapisane w bazie danych.")
                     st.rerun()
-                except (ValueError, sqlite3.Error) as error:
-                    st.error(f"Nie udało się zapisać produktu: {error}")
+                except (ValueError, sqlite3.Error, RuntimeError) as error:
+                    st.error(f"Nie udało się dodać porcji do dziennika: {error}")
+            st.caption(
+                "Dolicza porcję do wybranego dnia, "
+                "ale nie dodaje jej do katalogu produktów."
+            )
         else:
             st.info(
                 "Tryb gościa: obliczenia są dostępne bez konta, ale zapisywanie "
@@ -682,6 +706,7 @@ def show_calculator():
                                 }
                                 st.session_state.pop("mod02_saved_entry_id", None)
                                 st.session_state.pop("mod02_saved_signature", None)
+                                st.session_state.pop("mod02_saved_catalog_signature", None)
                                 st.session_state["mod02_widok"] = "wynik"
                                 st.rerun()
                             except ValueError as blad:
