@@ -566,7 +566,6 @@ def show_calculator():
                             "Wartości z etykiety dotyczą",
                             ["100 g", "100 ml"],
                             default="100 g",
-                            required=True,
                             key="mod02_podstawa",
                             on_change=wyczysc_wynik,
                         )
