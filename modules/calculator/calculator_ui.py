@@ -19,38 +19,54 @@ def wyczysc_wynik():
     st.session_state["mod02_widok"] = "formularz"
 
 
-def _save_result_to_diary(wynik, consumed_on):
-    """Save/update the user's product and append a portion snapshot to the diary."""
+def _find_existing_product(wynik):
+    """Znajdz zapisany produkt tego uzytkownika."""
     user_id = int(st.session_state["user_id"])
     reference_unit = "g" if wynik["podstawa"] == "100 g" else "ml"
-
-    matching_product = next(
+    return next(
         (
-            product for product in list_products(user_id)
-            if product["name"].casefold() == wynik["nazwa"].casefold()
-            and product["reference_unit"] == reference_unit
+            p for p in list_products(user_id)
+            if p["name"].casefold() == wynik["nazwa"].casefold()
+            and p["reference_unit"] == reference_unit
         ),
         None,
     )
 
-    product_values = {
-        "kcal_per_100": float(wynik["wartosci_na_100"]["kcal"]),
-        "protein_g_per_100": float(wynik["wartosci_na_100"]["bialko"]),
-        "fat_g_per_100": float(wynik["wartosci_na_100"]["tluszcze"]),
-        "carbs_g_per_100": float(wynik["wartosci_na_100"]["weglowodany"]),
+
+def _nutrition_values(wynik):
+    nutrition = wynik["wartosci_na_100"]
+    return {
+        "kcal_per_100": float(nutrition["kcal"]),
+        "protein_g_per_100": float(nutrition["bialko"]),
+        "fat_g_per_100": float(nutrition["tluszcze"]),
+        "carbs_g_per_100": float(nutrition["weglowodany"]),
     }
 
-    if matching_product:
-        product_id = matching_product["id"]
-        update_product(user_id, product_id, **product_values)
-    else:
-        product_id = create_product(
-            user_id=user_id,
-            name=wynik["nazwa"],
-            reference_unit=reference_unit,
-            **product_values,
-        )
 
+def _save_product_to_catalog(wynik):
+    """Zapis do products bez tworzenia wpisu w food_entries."""
+    user_id = int(st.session_state["user_id"])
+    product = _find_existing_product(wynik)
+    values = _nutrition_values(wynik)
+    if product is not None:
+        product_id = int(product["id"])
+        if not update_product(user_id, product_id, **values):
+            raise RuntimeError("Nie udało się zaktualizować produktu.")
+        return product_id
+    ref = "g" if wynik["podstawa"] == "100 g" else "ml"
+    return create_product(user_id=user_id, name=wynik["nazwa"], reference_unit=ref, **values)
+
+
+def _save_result_to_diary(wynik, consumed_on):
+    """Zapis samej porcji do food_entries, bez dopisywania do katalogu."""
+    user_id = int(st.session_state["user_id"])
+    product = _find_existing_product(wynik)
+    product_id = None
+    if product is not None and all(
+        abs(float(product[key]) - value) < 0.00001
+        for key, value in _nutrition_values(wynik).items()
+    ):
+        product_id = int(product["id"])
     return create_food_entry(
         user_id=user_id,
         product_id=product_id,
@@ -62,6 +78,15 @@ def _save_result_to_diary(wynik, consumed_on):
         protein_g=float(wynik["bialko"]),
         fat_g=float(wynik["tluszcze"]),
         carbs_g=float(wynik["weglowodany"]),
+    )
+
+
+def _catalog_signature(wynik):
+    return (
+        int(st.session_state["user_id"]),
+        wynik["nazwa"].casefold(),
+        wynik["podstawa"],
+        *(_nutrition_values(wynik).values()),
     )
 
 
