@@ -55,6 +55,21 @@ def apply_app_style():
     .ct-section-label {font-size:1.04rem;font-weight:730;margin:14px 0 12px;}
     .ct-muted {opacity:.67;font-size:.87rem;}
     .ct-nav-guest {opacity:.68;font-size:.84rem;margin:6px 0 14px;}
+    .st-key-ct_mobile_navigation { display:none !important; }
+    section[data-testid="stSidebar"] [data-testid="stButton"] button {
+        justify-content:flex-start;
+        padding-left:15px;
+        min-height:42px;
+        border-radius:11px;
+        font-weight:590;
+    }
+    section[data-testid="stSidebar"] [data-testid="stButton"] button[kind="secondary"] {
+        border-color:transparent;
+        background:transparent;
+    }
+    section[data-testid="stSidebar"] [data-testid="stButton"] button[kind="secondary"]:hover {
+        background:rgba(130,146,160,.12);
+    }
     .stApp button[data-testid^="stBaseButton-primary"],
     .stApp [data-testid="stFormSubmitButton"] button {
         border:1px solid #0d9488 !important;
@@ -69,6 +84,22 @@ def apply_app_style():
     }
     /* Na mobile nawigacja mieści się w bocznym menu Streamlit. */
     @media (max-width:760px) {
+        .st-key-ct_mobile_navigation {
+            display:block !important;
+            position:sticky;
+            z-index:20;
+            top:0;
+            padding:8px 0 12px;
+            margin-bottom:13px;
+            background:var(--background-color, rgba(255,255,255,.97));
+        }
+        .st-key-ct_mobile_navigation [data-testid="stButton"] button {
+            font-size:.72rem;
+            padding:7px 3px;
+            min-height:39px;
+            border-radius:10px;
+            font-weight:680;
+        }
         .block-container {padding: 1.15rem 1rem 2rem; }
         .ct-card {padding:17px;border-radius:16px;}
         .ct-dashboard-layout {grid-template-columns:1fr; gap:12px;}
