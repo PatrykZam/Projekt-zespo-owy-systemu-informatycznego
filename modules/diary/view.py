@@ -8,6 +8,8 @@ from typing import Any
 
 import streamlit as st
 
+from modules.calculator.calculator_logic import przelicz_wartosci
+from modules.database import list_products
 from modules.ui_style import page_heading, progress_ring, macro_bars
 
 from .service import (
@@ -95,6 +97,70 @@ def _render_goal_progress(label: str, consumed: float, goal: float, unit: str) -
         st.caption(f"Pozostało: {remaining:.1f} {unit} ({ratio * 100:.0f}% celu)")
     else:
         st.caption(f"Przekroczono cel o {abs(remaining):.1f} {unit} ({ratio * 100:.0f}% celu)")
+
+
+def _render_quick_add(selected_date: date, user_id: int) -> None:
+    """Dodaj znany produkt za pomoca dwoch pol, bez przepisywania makro."""
+    st.markdown("#### Dodaj z zapisanych produktów")
+    try:
+        products = list_products(user_id)
+    except (ValueError, sqlite3.Error) as error:
+        st.error(f"Nie udało się odczytać produktów: {error}")
+        return
+    if not products:
+        st.caption(
+            "Brak produktów w katalogu. Dodaj produkt w kalkulatorze "
+            "albo skorzystaj z ręcznego formularza poniżej."
+        )
+        return
+
+    by_id = {int(p["id"]): p for p in products}
+    product_id = st.selectbox(
+        "Wybierz zapisany produkt",
+        options=list(by_id),
+        format_func=lambda i: f'{by_id[i]["name"]} · na 100 {by_id[i]["reference_unit"]}',
+        key="mod04_quick_product",
+    )
+    product = by_id[product_id]
+    ref = product["reference_unit"]
+    unit = st.selectbox(
+        "Jednostka porcji",
+        ["g", "kg"] if ref == "g" else ["ml", "l"],
+        key="mod04_quick_unit",
+    )
+    with st.form("mod04_quick_add_form"):
+        amount = st.number_input(
+            f"Ilość ({unit})", min_value=0.01,
+            value=100.0 if unit in ("g", "ml") else 0.1,
+            step=0.1, format="%.2f", key=f"mod04_quick_amount_{unit}",
+        )
+        submitted = st.form_submit_button(
+            "＋ Dodaj do dziennika", type="primary", use_container_width=True,
+        )
+    if submitted:
+        try:
+            calculated = przelicz_wartosci(
+                product["kcal_per_100"],
+                product["protein_g_per_100"],
+                product["fat_g_per_100"],
+                product["carbs_g_per_100"],
+                amount, unit,
+            )
+            save_diary_entry(
+                entry_date=selected_date,
+                product_name=product["name"],
+                amount=amount,
+                unit=unit,
+                calories=calculated["kcal"],
+                protein=calculated["bialko"],
+                fat=calculated["tluszcze"],
+                carbs=calculated["weglowodany"],
+                user_id=user_id,
+                product_id=int(product_id),
+            )
+            st.rerun()
+        except (ValueError, sqlite3.Error) as error:
+            st.error(f"Nie udało się dodać produktu: {error}")
 
 
 def _render_add_entry_form(selected_date: date, user_id: int) -> None:
@@ -499,7 +565,9 @@ def render_diary_module(user_id: int, section: str = "Dziennik") -> None:
     st.session_state["mod04_selected_date"] = selected_date
 
     if section == "Dziennik":
-        _render_add_entry_form(selected_date, normalized_user_id)
+        _render_quick_add(selected_date, normalized_user_id)
+        with st.expander("Dodaj wpis ręcznie lub przenieś wynik kalkulatora"):
+            _render_add_entry_form(selected_date, normalized_user_id)
         st.divider()
         _render_entries_list(selected_date, normalized_user_id)
     elif section == "Cele":
