@@ -12,7 +12,7 @@
 - Osobne strony **Kalkulator, Dziennik, Cele i Historia**, obsługiwane z menu bocznego oraz uproszczonej nawigacji mobilnej.
 - Nowy dwukolumnowy układ kalkulatora na komputerze (formularz + wynik); tryb mobilny formularza i wyniku.
 - Prosta paleta jasna/ciemna; kalorie turkus/niebieski, białko niebieskie, tłuszcze pomarańczowe, węglowodany fioletowe.
-- Trzy widoki sposobu dodawania: ręcznie z etykiety, z zapisanych (na razie informacja), skan etykiety (na razie informacja).
+- Trzy widoki sposobu dodawania: ręcznie z etykiety, z zapisanych (działa, również wcześniejsze wpisy ręczne), skan etykiety (na razie informacja).
 - W celach i historii: kółko kalorii, paski makroskładników oraz wybór konkretnej daty.
 - Zachowane funkcje z aktualnego `main`: zapis do SQLite, `wartosci_na_100`, status zapisu, edycja i reset formularza.
 - Dodane testy `unittest` obliczeń i warstwy bazy danych.
@@ -48,3 +48,10 @@ W przeglądarce przetestować:
 - `feature/mod-02-responsive-ui` jest starym branchem, sprzed integracji SQLite; **nie scalać go bezpośrednio do main**.
 - Funkcje: skanowanie AI i ponowne używanie zapisanych produktów z katalogu, to kolejne etapy. Nie należy prezentować ich jako działających.
 - Przed oddaniem dołączyć zrzuty ekranów: kalkulator desktop, kalkulator telefon, ekran zalogowanego użytkownika i zapis do dziennika.
+
+## Dodatkowe kontrole po 7 grudnia
+- **Nowy produkt** czyści nazwę, kcal, trzy makro, porcję i wynik (w tym po zapisie do bazy).
+- Wybór jednostki **100 g / 100 ml** nie daje prostokąta ani czerwonych zaznaczeń.
+- **Z zapisanych** znajduje również wpis ręczny, np. „Test”; wybór produktu i porcji przelicza wartości.
+- W **Dzienniku** szybki zapis z katalogu działa bez ręcznego podawania makro; formularz ręczny pozostaje opcjonalny.
+- Na telefonie działa powrót z wyniku do formularza. Sprawdzić przewijanie i nagłówek.
