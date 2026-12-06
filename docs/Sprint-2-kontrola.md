@@ -8,10 +8,12 @@
 - Integrację MOD-01–04 zawiera scalony PR #33.
 
 ## Zmiany GUI w tym PR
-- Nowy dwukolumnowy układ kalkulatora na komputerze (formularz + wynik).
-- Mobilny tryb formularza i wyniku.
+- Nowa strona główna z **rzeczywistym** bilansem dnia pobranym z SQLite: kółko kalorii, trzy paski makro, ostatnie wpisy i szybkie akcje.
+- Osobne strony **Kalkulator, Dziennik, Cele i Historia**, obsługiwane z menu bocznego oraz uproszczonej nawigacji mobilnej.
+- Nowy dwukolumnowy układ kalkulatora na komputerze (formularz + wynik); tryb mobilny formularza i wyniku.
 - Prosta paleta jasna/ciemna; kalorie turkus/niebieski, białko niebieskie, tłuszcze pomarańczowe, węglowodany fioletowe.
 - Trzy widoki sposobu dodawania: ręcznie z etykiety, z zapisanych (na razie informacja), skan etykiety (na razie informacja).
+- W celach i historii: kółko kalorii, paski makroskładników oraz wybór konkretnej daty.
 - Zachowane funkcje z aktualnego `main`: zapis do SQLite, `wartosci_na_100`, status zapisu, edycja i reset formularza.
 - Dodane testy `unittest` obliczeń i warstwy bazy danych.
 
@@ -36,6 +38,10 @@ W przeglądarce przetestować:
 9. Restartuje aplikację i ponownie loguje się — dane powinny pozostać.
 10. Tworzy drugie konto i sprawdza, czy nie widzi produktów ani wpisów pierwszego.
 11. Sprawdza interfejs i przyciski na telefonie połączonym z tą samą siecią (jasny i ciemny motyw).
+12. Po zalogowaniu otwiera stronę główną: kółko i paski powinny odzwierciedlać sumę dzisiejszych wpisów z SQLite.
+13. Z menu przechodzi osobno do Kalkulatora, Dziennika, Celów i Historii; na telefonie sprawdza widoczną krótszą nawigację.
+14. W historii zmienia datę na poprzedni dzień; widok powinien pokazać dane z tej daty, a nie dzisiejsze.
+15. Sprawdza, czy historia i cele nie powodują wyjątków Streamlit przy zmianie daty i przechodzeniu między stronami.
 
 ## Istotne informacje
 - Na ten moment **nie przeprowadzono w tym środowisku testów aplikacji w działającym Streamlit** — wymagany lokalny smoke test.
