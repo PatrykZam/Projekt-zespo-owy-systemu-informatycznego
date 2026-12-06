@@ -11,7 +11,8 @@ def apply_app_style():
     /* Bazujemy na kolorach motywu Streamlit; bez neonów i sztywnego tła. */
     .block-container { max-width: 1260px; padding-top: 2rem; }
     section[data-testid="stSidebar"] { border-right: 1px solid rgba(126,142,159,.16); }
-    .ct-brand { display:flex; align-items:center; gap:11px; margin:4px 0 22px; }
+    .ct-brand { display:flex; align-items:center; gap:11px; margin:4px 0 14px; }
+    .st-key-ct_top_header { position:sticky; top:0; z-index:30; padding:10px 0 6px; background:var(--background-color, rgba(130,146,160,.04)); }
     .ct-logo {
         display:flex; justify-content:center; align-items:center;
         width:39px; height:39px; flex-shrink:0;
@@ -88,7 +89,7 @@ def apply_app_style():
             display:block !important;
             position:sticky;
             z-index:20;
-            top:0;
+            top:70px;
             padding:8px 0 12px;
             margin-bottom:13px;
             background:var(--background-color, rgba(255,255,255,.97));
@@ -128,6 +129,7 @@ def progress_ring(consumed: float, goal: float, size: int = 225) -> str:
     displayed = min(max(fraction, 0), 1)
     circumference = 2 * 3.141592653589793 * 80
     fill = circumference * displayed
+    ring = "" if fill <= 0 else f"""<circle cx="105" cy="105" r="80" fill="none" stroke="url(#ctEnergyRing)" stroke-width="13" stroke-linecap="round" stroke-dasharray="{fill:.2f} {circumference:.2f}" transform="rotate(-90 105 105)"/>"""
     percentage = round(fraction * 100)
     status = f"{percentage}% celu" if goal > 0 else "Ustaw cel"
     return f"""
@@ -143,10 +145,7 @@ def progress_ring(consumed: float, goal: float, size: int = 225) -> str:
         </defs>
         <circle cx="105" cy="105" r="80" fill="none" stroke="currentColor"
                 stroke-opacity=".13" stroke-width="13"/>
-        <circle cx="105" cy="105" r="80" fill="none" stroke="url(#ctEnergyRing)"
-                stroke-width="13" stroke-linecap="round"
-                stroke-dasharray="{fill:.2f} {circumference:.2f}"
-                transform="rotate(-90 105 105)"/>
+        {ring}
         <text x="105" y="97" text-anchor="middle" class="ct-ring-main">{consumed:.0f} kcal</text>
         <text x="105" y="117" text-anchor="middle" class="ct-ring-sub">z {goal:.0f} kcal</text>
         <text x="105" y="143" text-anchor="middle" class="ct-ring-percent">{status}</text>
