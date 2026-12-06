@@ -451,22 +451,22 @@ def _saved_products_view():
     left, right = st.columns([1.08, .92], gap="large", vertical_alignment="top")
     with left:
         with st.container(key="mod02_formularz"):
+            selected = st.selectbox(
+                "Produkt", options=list(by_id),
+                format_func=lambda i: (
+                    f'{by_id[i]["name"]} · na 100 {by_id[i]["reference_unit"]}' +
+                    (" (z dziennika)" if by_id[i].get("from_diary") else "")
+                ),
+                key="mod02_saved_product",
+            )
+            product = by_id[selected]
+            reference = product["reference_unit"]
+            unit = st.selectbox(
+                "Jednostka porcji",
+                ["g", "kg"] if reference == "g" else ["ml", "l"],
+                key="mod02_saved_unit",
+            )
             with st.form("mod02_saved_form"):
-                selected = st.selectbox(
-                    "Produkt", options=list(by_id),
-                    format_func=lambda i: (
-                        f'{by_id[i]["name"]} · na 100 {by_id[i]["reference_unit"]}' +
-                        (" (z dziennika)" if by_id[i].get("from_diary") else "")
-                    ),
-                    key="mod02_saved_product",
-                )
-                product = by_id[selected]
-                reference = product["reference_unit"]
-                unit = st.selectbox(
-                    "Jednostka porcji",
-                    ["g", "kg"] if reference == "g" else ["ml", "l"],
-                    key="mod02_saved_unit",
-                )
                 amount = st.number_input(
                     f"Wielkość porcji ({unit})",
                     min_value=0.01, value=100.0 if unit in ("g", "ml") else 0.1,
