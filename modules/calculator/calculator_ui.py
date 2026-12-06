@@ -65,10 +65,17 @@ def _save_result_to_diary(wynik, consumed_on):
     )
 
 
+def _powrot_do_formularza():
+    st.session_state["mod02_widok"] = "formularz"
+
+
 def _nowy_produkt():
     """Usuwa robocze dane, aby rozpocząć kolejne obliczenie."""
     for klucz in [
         "mod02_wynik", "mod02_draft", "mod02_przywroc_edycje",
+        "mod02_saved_product", "mod02_saved_query", "mod02_saved_unit",
+        "mod02_saved_amount_g", "mod02_saved_amount_kg",
+        "mod02_saved_amount_ml", "mod02_saved_amount_l",
         "mod02_saved_entry_id", "mod02_saved_signature", "mod02_data_spozycia",
         "mod02_podstawa", "mod02_jednostka", "mod02_nazwa",
         "mod02_kcal", "mod02_bialko", "mod02_tluszcze",
@@ -77,6 +84,7 @@ def _nowy_produkt():
     ]:
         st.session_state.pop(klucz, None)
     st.session_state["mod02_widok"] = "formularz"
+    st.session_state["mod02_source"] = "etykieta"
 
 
 def _style():
@@ -241,20 +249,10 @@ def _style():
             background: #0f766e !important;
             border-color: #0f766e !important;
         }
-        /* Streamlit/BaseWeb: radio ma osobny rysowany okrag i srodek. */
-        .st-key-mod02_formularz [data-testid="stRadio"] input,
-        .st-key-mod02_formularz [data-testid="stRadio"] input[type="radio"] {
-            accent-color: #0d9488 !important;
-        }
-        .st-key-mod02_formularz [data-testid="stRadio"] label[data-baseweb="radio"]:has(input:checked) > div:first-child,
-        .st-key-mod02_formularz [data-testid="stRadio"] label[data-baseweb="radio"] input:checked + div,
-        .st-key-mod02_formularz [data-testid="stRadio"] [role="radio"][aria-checked="true"] > div:first-child {
-            background-color: #0d9488 !important;
-            border-color: #0d9488 !important;
-        }
-        .st-key-mod02_formularz [data-testid="stRadio"] label[data-baseweb="radio"]:has(input:checked) > div:first-child > div {
-            background-color: white !important;
-        }
+        /* Natywne segmented_control, bez kolorowania tekstu radiobuttonow. */
+        .st-key-mod02_podstawa button[aria-pressed="true"] { border-color:#0d9488 !important; background:rgba(13,148,136,.12) !important; }
+        .st-key-mod02_edytuj { display:none; }
+        @media (max-width:640px) { .st-key-mod02_edytuj { display:block; } }
         /* Trzy proste kafle wyboru sposobu dodawania produktu. */
         .st-key-mod02_source [data-testid="stButton"] button {
             width: 100%;
@@ -388,19 +386,101 @@ def _wynik():
             )
 
 
-        edycja, nowy = st.columns(2)
-        with edycja:
-            if st.button("Edytuj", key="mod02_edytuj", use_container_width=True):
-                st.session_state["mod02_widok"] = "formularz"
-                st.session_state["mod02_przywroc_edycje"] = True
-                st.session_state.pop("mod02_saved_entry_id", None)
-                st.session_state.pop("mod02_saved_signature", None)
-                st.rerun()
-        with nowy:
-            if st.button("Nowy produkt", key="mod02_nowy", type="primary",
-                         use_container_width=True):
-                _nowy_produkt()
-                st.rerun()
+        st.button(
+            "← Wróć do formularza", key="mod02_edytuj",
+            use_container_width=True, on_click=_powrot_do_formularza,
+        )
+        st.button(
+            "Nowy produkt", key="mod02_nowy", type="primary",
+            use_container_width=True, on_click=_nowy_produkt,
+        )
+
+
+def _saved_products_view():
+    """Ponowne przeliczanie produktu zapisanego w SQLite."""
+    if not (st.session_state.get("logged_in") and st.session_state.get("user_id")):
+        st.info("Zaloguj się, aby zobaczyć produkty zapisane na swoim koncie.")
+        return
+
+    try:
+        products = list_products(int(st.session_state["user_id"]))
+    except (ValueError, sqlite3.Error) as error:
+        st.error(f"Nie udało się odczytać produktów: {error}")
+        return
+    if not products:
+        st.info(
+            "Nie masz jeszcze zapisanych produktów. Wpisz produkt z etykiety "
+            "i zapisz go do dziennika — pojawi się również tutaj."
+        )
+        return
+
+    st.markdown("#### Twoje zapisane produkty")
+    search = st.text_input(
+        "Wyszukaj produkt", placeholder="Np. skyr",
+        key="mod02_saved_query",
+    ).strip().casefold()
+    visible = [p for p in products if search in p["name"].casefold()]
+    if not visible:
+        st.warning("Nie znaleziono produktu.")
+        return
+    by_id = {int(p["id"]): p for p in visible}
+    left, right = st.columns([1.08, .92], gap="large", vertical_alignment="top")
+    with left:
+        with st.container(key="mod02_formularz"):
+            with st.form("mod02_saved_form"):
+                selected = st.selectbox(
+                    "Produkt", options=list(by_id),
+                    format_func=lambda i: (
+                        f'{by_id[i]["name"]} · na 100 {by_id[i]["reference_unit"]}'
+                    ),
+                    key="mod02_saved_product",
+                )
+                product = by_id[selected]
+                reference = product["reference_unit"]
+                unit = st.selectbox(
+                    "Jednostka porcji",
+                    ["g", "kg"] if reference == "g" else ["ml", "l"],
+                    key="mod02_saved_unit",
+                )
+                amount = st.number_input(
+                    f"Wielkość porcji ({unit})",
+                    min_value=0.01,
+                    step=0.1, format="%.2f",
+                    key=f"mod02_saved_amount_{unit}",
+                )
+                submitted = st.form_submit_button(
+                    "Oblicz porcję", type="primary", use_container_width=True,
+                )
+            if submitted:
+                try:
+                    calculated = przelicz_wartosci(
+                        product["kcal_per_100"],
+                        product["protein_g_per_100"],
+                        product["fat_g_per_100"],
+                        product["carbs_g_per_100"],
+                        amount, unit,
+                    )
+                except ValueError as error:
+                    st.error(str(error))
+                else:
+                    st.session_state["mod02_wynik"] = {
+                        "nazwa": product["name"], "ilosc": amount,
+                        "jednostka": unit,
+                        "podstawa": "100 g" if reference == "g" else "100 ml",
+                        "wartosci_na_100": {
+                            "kcal": product["kcal_per_100"],
+                            "bialko": product["protein_g_per_100"],
+                            "tluszcze": product["fat_g_per_100"],
+                            "weglowodany": product["carbs_g_per_100"],
+                        },
+                        **calculated,
+                    }
+                    st.session_state.pop("mod02_saved_entry_id", None)
+                    st.session_state.pop("mod02_saved_signature", None)
+                    st.session_state["mod02_widok"] = "wynik"
+                    st.rerun()
+    with right:
+        _wynik()
 
 
 def show_calculator():
@@ -457,10 +537,11 @@ def show_calculator():
 
                     opcja, wybrana_jednostka = st.columns([1.5, 1], gap="small")
                     with opcja:
-                        podstawa = st.radio(
+                        podstawa = st.segmented_control(
                             "Wartości z etykiety dotyczą",
                             ["100 g", "100 ml"],
-                            horizontal=True,
+                            default="100 g",
+                            required=True,
                             key="mod02_podstawa",
                             on_change=wyczysc_wynik,
                         )
@@ -562,11 +643,7 @@ def show_calculator():
                 _wynik()
 
         elif st.session_state["mod02_source"] == "baza":
-            st.info(
-                "Produkty zapisują się już w bazie SQLite. "
-                "Wyszukiwanie i ponowne używanie zapisanych produktów "
-                "w tym miejscu dodamy w kolejnym etapie."
-            )
+            _saved_products_view()
         else:
             st.info(
                 "Skanowanie etykiet planujemy dodać w kolejnym etapie. "
