@@ -26,18 +26,17 @@ def render_dashboard(user_id: int, username: str):
 
     overview, quick = st.columns([1.68, 1], gap="medium")
     with overview:
-        st.markdown(
+        st.html(
             '<div class="ct-card">'
             '<div class="ct-card-title">Dzisiejsze podsumowanie</div>'
             '<div class="ct-dashboard-layout">'
             + progress_ring(consumed, kcal_goal)
             + macro_bars(summary, goals)
             + '</div></div>',
-            unsafe_allow_html=True,
-        )
+         )
     with quick:
         left_title = "Do celu pozostało" if remaining >= 0 else "Ponad cel"
-        st.markdown(
+        st.html(
             '<div class="ct-card">'
             '<div class="ct-card-title">Twój dzień</div>'
             '<div class="ct-metric-grid">'
@@ -48,8 +47,7 @@ def render_dashboard(user_id: int, username: str):
             f'<div class="ct-metric-small"><div class="ct-metric-label">Cel dzienny</div>'
             f'<div class="ct-metric-value">{kcal_goal:.0f} kcal</div></div>'
             '</div></div>',
-            unsafe_allow_html=True,
-        )
+         )
         st.markdown("**Szybkie działania**")
         if st.button("＋ Dodaj produkt", use_container_width=True, type="primary", key="ct_dashboard_add"):
             st.session_state["ct_page"] = "Kalkulator"
@@ -61,7 +59,7 @@ def render_dashboard(user_id: int, username: str):
             st.session_state["ct_page"] = "Cele"
             st.rerun()
 
-    st.markdown('<div class="ct-section-label">Ostatnio dodane dzisiaj</div>', unsafe_allow_html=True)
+    st.html('<div class="ct-section-label">Ostatnio dodane dzisiaj</div>')
     if not entries:
         st.info("Nie masz jeszcze wpisów na dziś. Dodaj pierwszy produkt w kalkulatorze lub dzienniku.")
     else:
@@ -77,4 +75,4 @@ def render_dashboard(user_id: int, username: str):
                 f'<div class="ct-meal-desc">{amount:g} {unit}</div></div>'
                 f'<div class="ct-meal-kcal">{kcal:.0f} kcal</div></div>'
             )
-        st.markdown('<div class="ct-card">' + lines + '</div>', unsafe_allow_html=True)
+        st.html('<div class="ct-card">' + lines + '</div>')
