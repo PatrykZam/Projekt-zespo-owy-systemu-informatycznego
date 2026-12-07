@@ -586,7 +586,7 @@ def render_diary_module(user_id: int, section: str = "Dziennik") -> None:
             + progress_ring(summary["calories"], goals["calories"])
             + macro_bars(summary, goals)
             + '</div></div>',
-            )
+        )
         _render_entries_list(selected_date, normalized_user_id)
         st.divider()
         _render_history_tab(normalized_user_id)
