@@ -9,10 +9,12 @@ def apply_app_style():
     st.markdown("""
     <style>
     /* Bazujemy na kolorach motywu Streamlit; bez neonów i sztywnego tła. */
-    .block-container { max-width: 1260px; padding-top: 2rem; }
+    /* Miejsce pod paskiem Streamlit; nagłówek nie może wchodzić pod toolbar. */
+    .block-container { max-width: 1260px; padding-top: 4.25rem !important; padding-bottom: 2rem; }
     section[data-testid="stSidebar"] { border-right: 1px solid rgba(126,142,159,.16); }
     .ct-brand { display:flex; align-items:center; gap:11px; margin:4px 0 14px; }
-    .st-key-ct_top_header { position:sticky; top:0; z-index:30; padding:10px 0 6px; background:var(--background-color, rgba(130,146,160,.04)); }
+    /* Bez position:sticky — na telefonie nagłówek nachodził na górę strony. */
+    .st-key-ct_top_header { padding: 2px 0 8px; margin-bottom: 8px; }
     .ct-logo {
         display:flex; justify-content:center; align-items:center;
         width:39px; height:39px; flex-shrink:0;
@@ -83,25 +85,40 @@ def apply_app_style():
         background:#0f766e !important;
         border-color:#0f766e !important;
     }
-    /* Na mobile nawigacja mieści się w bocznym menu Streamlit. */
+    /* Komputer: nawigacja tylko po lewej. Telefon: w jednym poziomym rzędzie. */
     @media (max-width:760px) {
+        section[data-testid="stSidebar"],
+        [data-testid="stSidebarCollapsedControl"] {
+            display:none !important;
+        }
         .st-key-ct_mobile_navigation {
             display:block !important;
-            position:sticky;
-            z-index:20;
-            top:70px;
-            padding:8px 0 12px;
-            margin-bottom:13px;
-            background:var(--background-color, rgba(255,255,255,.97));
+            position:static !important;
+            padding: 4px 0 13px;
+            margin-bottom:12px;
+            border-bottom:1px solid rgba(126,142,159,.16);
+        }
+        .st-key-ct_mobile_navigation [data-testid="stHorizontalBlock"] {
+            gap:4px;
+            flex-wrap:nowrap;
+        }
+        .st-key-ct_mobile_navigation [data-testid="stColumn"] {
+            min-width:0 !important;
         }
         .st-key-ct_mobile_navigation [data-testid="stButton"] button {
-            font-size:.72rem;
-            padding:7px 3px;
-            min-height:39px;
-            border-radius:10px;
-            font-weight:680;
+            font-size:clamp(.65rem,2.4vw,.82rem);
+            white-space:nowrap;
+            padding:7px 2px;
+            min-height:43px;
+            border-radius:11px;
+            font-weight:650;
+            width:100%;
         }
-        .block-container {padding: 1.15rem 1rem 2rem; }
+        .st-key-ct_top_header {padding:0 0 4px; margin-bottom:4px;}
+        .block-container {
+            padding:4.2rem 1rem 2rem !important;
+            max-width:100%;
+        }
         .ct-card {padding:17px;border-radius:16px;}
         .ct-dashboard-layout {grid-template-columns:1fr; gap:12px;}
         .ct-ring-wrap svg {max-height:215px;}
