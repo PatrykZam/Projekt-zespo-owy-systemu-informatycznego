@@ -99,11 +99,13 @@ def apply_app_style():
             border-bottom:1px solid rgba(126,142,159,.16);
         }
         .st-key-ct_mobile_navigation [data-testid="stHorizontalBlock"] {
-            gap:4px;
-            flex-wrap:nowrap;
+            gap:4px !important;
+            flex-wrap:nowrap !important;
         }
         .st-key-ct_mobile_navigation [data-testid="stColumn"] {
             min-width:0 !important;
+            width:25% !important;
+            flex:1 1 0% !important;
         }
         .st-key-ct_mobile_navigation [data-testid="stButton"] button {
             font-size:clamp(.65rem,2.4vw,.82rem);
