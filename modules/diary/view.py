@@ -435,13 +435,12 @@ def _render_goals_and_summary(selected_date: date, user_id: int) -> None:
         return
 
     summary = calculate_daily_summary(entries)
-    st.markdown(
+    st.html(
         '<div class="ct-card"><div class="ct-card-title">Postęp realizacji celów</div>'
         '<div class="ct-dashboard-layout">'
         + progress_ring(summary["calories"], goals["calories"])
         + macro_bars(summary, goals)
         + '</div></div>',
-        unsafe_allow_html=True,
     )
     st.caption(
         "Wartości dla wybranego dnia. Dzienny cel jest taki sam dla każdego dnia."
@@ -581,13 +580,12 @@ def render_diary_module(user_id: int, section: str = "Dziennik") -> None:
             st.error(f"Nie udało się odczytać historii: {error}")
             return
         summary = calculate_daily_summary(entries)
-        st.markdown(
+        st.html(
             '<div class="ct-card"><div class="ct-card-title">Bilans wybranego dnia</div>'
             '<div class="ct-dashboard-layout">'
             + progress_ring(summary["calories"], goals["calories"])
             + macro_bars(summary, goals)
             + '</div></div>',
-            unsafe_allow_html=True,
         )
         _render_entries_list(selected_date, normalized_user_id)
         st.divider()
