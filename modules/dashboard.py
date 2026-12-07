@@ -33,7 +33,7 @@ def render_dashboard(user_id: int, username: str):
             + progress_ring(consumed, kcal_goal)
             + macro_bars(summary, goals)
             + '</div></div>',
-         )
+        )
     with quick:
         left_title = "Do celu pozostało" if remaining >= 0 else "Ponad cel"
         st.html(
@@ -47,7 +47,7 @@ def render_dashboard(user_id: int, username: str):
             f'<div class="ct-metric-small"><div class="ct-metric-label">Cel dzienny</div>'
             f'<div class="ct-metric-value">{kcal_goal:.0f} kcal</div></div>'
             '</div></div>',
-         )
+        )
         st.markdown("**Szybkie działania**")
         if st.button("＋ Dodaj produkt", use_container_width=True, type="primary", key="ct_dashboard_add"):
             st.session_state["ct_page"] = "Kalkulator"
@@ -74,5 +74,5 @@ def render_dashboard(user_id: int, username: str):
                 f'<div><div class="ct-meal-name">{name}</div>'
                 f'<div class="ct-meal-desc">{amount:g} {unit}</div></div>'
                 f'<div class="ct-meal-kcal">{kcal:.0f} kcal</div></div>'
-            )
+           )
         st.html('<div class="ct-card">' + lines + '</div>')
