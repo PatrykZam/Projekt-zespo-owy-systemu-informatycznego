@@ -14,7 +14,7 @@ st.set_page_config(
     page_title="CalorieTracker",
     page_icon="🥗",
     layout="wide",
-    initial_sidebar_state="expanded",
+    initial_sidebar_state="auto",
 )
 
 PAGES = ("Strona główna", "Kalkulator", "Dziennik", "Cele", "Historia", "Ustawienia")
