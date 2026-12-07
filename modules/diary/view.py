@@ -8,6 +8,10 @@ from typing import Any
 
 import streamlit as st
 
+from modules.calculator.calculator_logic import przelicz_wartosci
+from modules.database import list_products
+from modules.ui_style import page_heading, progress_ring, macro_bars
+
 from .service import (
     calculate_daily_summary,
     delete_diary_entry,
@@ -93,6 +97,70 @@ def _render_goal_progress(label: str, consumed: float, goal: float, unit: str) -
         st.caption(f"Pozostało: {remaining:.1f} {unit} ({ratio * 100:.0f}% celu)")
     else:
         st.caption(f"Przekroczono cel o {abs(remaining):.1f} {unit} ({ratio * 100:.0f}% celu)")
+
+
+def _render_quick_add(selected_date: date, user_id: int) -> None:
+    """Dodaj znany produkt za pomoca dwoch pol, bez przepisywania makro."""
+    st.markdown("#### Dodaj z zapisanych produktów")
+    try:
+        products = list_products(user_id)
+    except (ValueError, sqlite3.Error) as error:
+        st.error(f"Nie udało się odczytać produktów: {error}")
+        return
+    if not products:
+        st.caption(
+            "Brak produktów w katalogu. Dodaj produkt w kalkulatorze "
+            "albo skorzystaj z ręcznego formularza poniżej."
+        )
+        return
+
+    by_id = {int(p["id"]): p for p in products}
+    product_id = st.selectbox(
+        "Wybierz zapisany produkt",
+        options=list(by_id),
+        format_func=lambda i: f'{by_id[i]["name"]} · na 100 {by_id[i]["reference_unit"]}',
+        key="mod04_quick_product",
+    )
+    product = by_id[product_id]
+    ref = product["reference_unit"]
+    unit = st.selectbox(
+        "Jednostka porcji",
+        ["g", "kg"] if ref == "g" else ["ml", "l"],
+        key="mod04_quick_unit",
+    )
+    with st.form("mod04_quick_add_form"):
+        amount = st.number_input(
+            f"Ilość ({unit})", min_value=0.01,
+            value=100.0 if unit in ("g", "ml") else 0.1,
+            step=0.1, format="%.2f", key=f"mod04_quick_amount_{unit}",
+        )
+        submitted = st.form_submit_button(
+            "＋ Dodaj do dziennika", type="primary", use_container_width=True,
+        )
+    if submitted:
+        try:
+            calculated = przelicz_wartosci(
+                product["kcal_per_100"],
+                product["protein_g_per_100"],
+                product["fat_g_per_100"],
+                product["carbs_g_per_100"],
+                amount, unit,
+            )
+            save_diary_entry(
+                entry_date=selected_date,
+                product_name=product["name"],
+                amount=amount,
+                unit=unit,
+                calories=calculated["kcal"],
+                protein=calculated["bialko"],
+                fat=calculated["tluszcze"],
+                carbs=calculated["weglowodany"],
+                user_id=user_id,
+                product_id=int(product_id),
+            )
+            st.rerun()
+        except (ValueError, sqlite3.Error) as error:
+            st.error(f"Nie udało się dodać produktu: {error}")
 
 
 def _render_add_entry_form(selected_date: date, user_id: int) -> None:
@@ -367,18 +435,17 @@ def _render_goals_and_summary(selected_date: date, user_id: int) -> None:
         return
 
     summary = calculate_daily_summary(entries)
-    st.subheader("Podsumowanie dnia i cele")
-    metric1, metric2, metric3, metric4 = st.columns(4)
-    metric1.metric("Kalorie", f'{summary["calories"]:.0f} kcal')
-    metric2.metric("Białko", f'{summary["protein"]:.1f} g')
-    metric3.metric("Tłuszcze", f'{summary["fat"]:.1f} g')
-    metric4.metric("Węglowodany", f'{summary["carbs"]:.1f} g')
-
-    st.markdown("#### Postęp realizacji celów dziennych")
-    _render_goal_progress("Kalorie", summary["calories"], goals["calories"], "kcal")
-    _render_goal_progress("Białko", summary["protein"], goals["protein"], "g")
-    _render_goal_progress("Tłuszcze", summary["fat"], goals["fat"], "g")
-    _render_goal_progress("Węglowodany", summary["carbs"], goals["carbs"], "g")
+    st.markdown(
+        '<div class="ct-card"><div class="ct-card-title">Postęp realizacji celów</div>'
+        '<div class="ct-dashboard-layout">'
+        + progress_ring(summary["calories"], goals["calories"])
+        + macro_bars(summary, goals)
+        + '</div></div>',
+        unsafe_allow_html=True,
+    )
+    st.caption(
+        "Wartości dla wybranego dnia. Dzienny cel jest taki sam dla każdego dnia."
+    )
 
     with st.expander("Ustaw dzienne cele żywieniowe"):
         with st.form("mod04_goals_form"):
@@ -451,7 +518,8 @@ def _render_history_tab(user_id: int) -> None:
         }
         for row in history
     ]
-    st.dataframe(rows, use_container_width=True, hide_index=True)
+    with st.expander("Zestawienie dni i makroskładników", expanded=False):
+        st.dataframe(rows, use_container_width=True, hide_index=True)
 
     st.caption("Wybierz dzień, aby szybko przejść do jego podglądu:")
     quick_columns = st.columns(min(5, len(history))) if history else []
@@ -466,8 +534,8 @@ def _render_history_tab(user_id: int) -> None:
             )
 
 
-def render_diary_module(user_id: int) -> None:
-    """Render the complete MOD-04 UI for the authenticated numeric user ID."""
+def render_diary_module(user_id: int, section: str = "Dziennik") -> None:
+    """Dziennik, cele i historia jako osobne strony bez zmiany logiki SQLite."""
     try:
         normalized_user_id = int(user_id)
     except (TypeError, ValueError) as error:
@@ -475,26 +543,52 @@ def render_diary_module(user_id: int) -> None:
     if normalized_user_id <= 0:
         raise ValueError("MOD-04 wymaga zalogowanego użytkownika.")
 
-    st.header("Dziennik żywieniowy, cele i historia")
+    titles = {
+        "Dziennik": ("Dziennik żywieniowy", "Dodawaj i poprawiaj produkty z wybranego dnia."),
+        "Cele": ("Twoje cele", "Ustal dzienne kalorie i makroskładniki."),
+        "Historia": ("Historia", "Wybierz dzień i sprawdź wcześniejsze wpisy."),
+    }
+    if section not in titles:
+        section = "Dziennik"
+    title, subtitle = titles[section]
+    page_heading(title, subtitle)
+
     if "mod04_selected_date" not in st.session_state:
         st.session_state["mod04_selected_date"] = date.today()
 
     selected_date = st.date_input(
-        "Wybierz datę dziennika",
+        "Dzień do wyświetlenia",
         value=st.session_state["mod04_selected_date"],
         max_value=date.today(),
         key="mod04_date_picker",
     )
     st.session_state["mod04_selected_date"] = selected_date
 
-    diary_tab, goals_tab, history_tab = st.tabs(
-        ["Dziennik", "Cele dzienne", "Historia"]
-    )
-    with diary_tab:
-        _render_add_entry_form(selected_date, normalized_user_id)
+    if section == "Dziennik":
+        _render_quick_add(selected_date, normalized_user_id)
+        with st.expander("Dodaj wpis ręcznie lub przenieś wynik kalkulatora"):
+            _render_add_entry_form(selected_date, normalized_user_id)
         st.divider()
         _render_entries_list(selected_date, normalized_user_id)
-    with goals_tab:
+    elif section == "Cele":
         _render_goals_and_summary(selected_date, normalized_user_id)
-    with history_tab:
+    elif section == "Historia":
+        # Wybrany dzien i jego wynik sa widoczne od razu; cala tabela w rozwijalnym panelu.
+        try:
+            entries = get_diary_entries(selected_date, normalized_user_id)
+            goals = get_daily_goals(normalized_user_id)
+        except (ValueError, sqlite3.Error) as error:
+            st.error(f"Nie udało się odczytać historii: {error}")
+            return
+        summary = calculate_daily_summary(entries)
+        st.markdown(
+            '<div class="ct-card"><div class="ct-card-title">Bilans wybranego dnia</div>'
+            '<div class="ct-dashboard-layout">'
+            + progress_ring(summary["calories"], goals["calories"])
+            + macro_bars(summary, goals)
+            + '</div></div>',
+            unsafe_allow_html=True,
+        )
+        _render_entries_list(selected_date, normalized_user_id)
+        st.divider()
         _render_history_tab(normalized_user_id)
