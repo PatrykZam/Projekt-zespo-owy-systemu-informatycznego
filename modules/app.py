@@ -7,7 +7,7 @@ from modules.calculator.calculator_ui import show_calculator
 from modules.dashboard import render_dashboard
 from modules.database import init_db
 from modules.diary import render_diary_module
-from modules.ui_style import apply_app_style
+from modules.ui_style import apply_app_style, page_heading
 
 
 st.set_page_config(
@@ -17,13 +17,14 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-PAGES = ("Strona główna", "Kalkulator", "Dziennik", "Cele", "Historia")
+PAGES = ("Strona główna", "Kalkulator", "Dziennik", "Cele", "Historia", "Ustawienia")
 LABELS = {
     "Strona główna": "⌂  Strona główna",
     "Kalkulator": "▦  Kalkulator",
     "Dziennik": "☷  Dziennik żywieniowy",
     "Cele": "◎  Cele",
     "Historia": "◷  Historia",
+    "Ustawienia": "⚙  Ustawienia",
 }
 
 
@@ -50,7 +51,7 @@ def _set_page(page):
 
 
 def _navigation():
-    """Sidebar działa na desktopie, a telefon otwiera go hamburgerem Streamlit."""
+    """Pionowe menu na komputerze i poziome menu na telefonie."""
     with st.sidebar:
         st.markdown(
             '<div class="ct-brand"><div class="ct-logo">CT</div><div>'
@@ -71,16 +72,17 @@ def _navigation():
         st.caption(f'Zalogowano jako: {st.session_state["username"]}')
         st.caption("Wszystkie wpisy są zapisywane lokalnie w SQLite.")
 
-    # Krótsze menu zawsze widoczne na małych ekranach.
+    # Cztery najważniejsze strony obok siebie na telefonie.
+    # Cele pozostają pod przyciskiem na stronie głównej, ustawienia pod ikoną profilu.
     with st.container(key="ct_mobile_navigation"):
         cols = st.columns(4, gap="small")
         for col, (page, label) in zip(
             cols,
             (
-                ("Strona główna", "Start"),
-                ("Kalkulator", "Kalkulator"),
-                ("Dziennik", "Dziennik"),
-                ("Historia", "Historia"),
+                ("Strona główna", "⌂ Start"),
+                ("Kalkulator", "▦ Kalkulator"),
+                ("Dziennik", "☷ Dziennik"),
+                ("Historia", "◷ Historia"),
             ),
         ):
             with col:
@@ -92,6 +94,24 @@ def _navigation():
                     on_click=_set_page,
                     args=(page,),
                 )
+
+
+
+def _account_settings():
+    """Proste ustawienia konta bez udawanych opcji i bez zmiany bazy."""
+    page_heading("Ustawienia konta", "Twój profil i najważniejsze działania.")
+    with st.container(border=True):
+        st.markdown("#### Profil")
+        st.write("Nazwa użytkownika:", st.session_state.get("username") or "—")
+        st.caption("Produkty, wpisy i cele są przypisane do Twojego konta.")
+        if st.button("Edytuj moje cele", key="ct_settings_goals", use_container_width=True):
+            _set_page("Cele")
+            st.rerun()
+    with st.container(border=True):
+        st.markdown("#### Wylogowanie")
+        st.caption("Po wylogowaniu kalkulator pozostanie dostępny w trybie gościa.")
+        if st.button("Wyloguj się", key="ct_settings_logout", use_container_width=True):
+            wyloguj()
 
 
 def main():
@@ -136,8 +156,12 @@ def main():
             )
         with right:
             if logged_in:
-                if st.button("Wyloguj się", use_container_width=True, key="ct_logout"):
-                    wyloguj()
+                st.button(
+                    "👤", key="ct_account_header",
+                    help="Otwórz ustawienia konta",
+                    use_container_width=True,
+                    on_click=_set_page, args=("Ustawienia",),
+                )
             elif st.button("Zaloguj się", type="primary", use_container_width=True):
                 st.session_state["show_login"] = True
                 st.rerun()
@@ -165,6 +189,8 @@ def main():
         show_calculator()
     elif page in ("Dziennik", "Cele", "Historia"):
         render_diary_module(int(user_id), section=page)
+    elif page == "Ustawienia":
+        _account_settings()
     else:
         _set_page("Strona główna")
         st.rerun()
