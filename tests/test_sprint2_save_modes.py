@@ -25,6 +25,38 @@ RESULT = {
 }
 
 
+
+INVALID_RESULT = {
+    **RESULT,
+    "wartosci_na_100": {
+        "kcal": 1700.0,
+        "bialko": 100.0,
+        "tluszcze": 100.0,
+        "weglowodany": 100.0,
+    },
+}
+
+
+class TestImpossibleNutritionDoesNotSave(unittest.TestCase):
+    def test_invalid_mass_sum_does_not_save_product(self):
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(ui.st, "session_state", {"user_id": 7}))
+            create_product = stack.enter_context(patch.object(ui, "create_product"))
+            update_product = stack.enter_context(patch.object(ui, "update_product"))
+            with self.assertRaises(ValueError):
+                ui._save_product_to_catalog(INVALID_RESULT)
+            create_product.assert_not_called()
+            update_product.assert_not_called()
+
+    def test_invalid_mass_sum_does_not_save_diary_entry(self):
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(ui.st, "session_state", {"user_id": 7}))
+            create_entry = stack.enter_context(patch.object(ui, "create_food_entry"))
+            with self.assertRaises(ValueError):
+                ui._save_result_to_diary(INVALID_RESULT, date(2026, 12, 7))
+            create_entry.assert_not_called()
+
+
 class TestSeparateSaveModes(unittest.TestCase):
     def test_saving_catalog_does_not_add_food_entry(self):
         with ExitStack() as stack:
