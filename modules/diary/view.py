@@ -8,7 +8,7 @@ from typing import Any
 
 import streamlit as st
 
-from modules.calculator.calculator_logic import przelicz_wartosci
+from modules.calculator.calculator_logic import przelicz_wartosci, validate_nutrition_values
 from modules.database import list_products
 from modules.ui_style import page_heading, progress_ring, macro_bars
 
@@ -123,6 +123,24 @@ def _render_quick_add(selected_date: date, user_id: int) -> None:
     )
     product = by_id[product_id]
     ref = product["reference_unit"]
+    try:
+        product_validation = validate_nutrition_values(
+            product["kcal_per_100"],
+            product["protein_g_per_100"],
+            product["fat_g_per_100"],
+            product["carbs_g_per_100"],
+            ref,
+        )
+    except ValueError as error:
+        st.error(f"Nie można użyć tego produktu: {error}")
+        return
+    if product_validation["energy_warning"]:
+        st.warning(
+            "Wartości energetyczne tego produktu mogą być niespójne: "
+            f"{product['kcal_per_100']:.1f} kcal / 100 {ref} z katalogu, "
+            f"szacunek 4–4–9: {product_validation['estimated_kcal']:.1f} kcal. "
+            "Sprawdź etykietę. Ostrzeżenie nie blokuje dodania porcji."
+        )
     unit = st.selectbox(
         "Jednostka porcji",
         ["g", "kg"] if ref == "g" else ["ml", "l"],
@@ -167,6 +185,32 @@ def _render_add_entry_form(selected_date: date, user_id: int) -> None:
     st.subheader("Dodaj wpis do dziennika")
 
     calculator_result = _calculator_result()
+    if calculator_result:
+        try:
+            calculator_validation = validate_nutrition_values(
+                calculator_result["nutrition_per_100"]["kcal"],
+                calculator_result["nutrition_per_100"]["protein_g"],
+                calculator_result["nutrition_per_100"]["fat_g"],
+                calculator_result["nutrition_per_100"]["carbs_g"],
+                calculator_result["reference_unit"],
+            )
+        except ValueError as error:
+            st.error(
+                "Wynik kalkulatora zawiera wartości, których nie można przenieść "
+                f"do dziennika: {error}"
+            )
+            calculator_result = None
+        else:
+            if calculator_validation["energy_warning"]:
+                st.warning(
+                    "Wynik kalkulatora ma podejrzaną różnicę między kaloriami "
+                    "z etykiety a szacunkiem 4–4–9: "
+                    f"{calculator_validation['estimated_kcal']:.1f} kcal / 100 "
+                    f"{calculator_result['reference_unit']} wobec "
+                    f"{calculator_result['nutrition_per_100']['kcal']:.1f} kcal. "
+                    "Sprawdź etykietę. Możesz jednak kontynuować zapis."
+                )
+
     calculator_signature = (
         _calculator_save_signature(calculator_result, selected_date, user_id)
         if calculator_result
