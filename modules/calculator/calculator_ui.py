@@ -408,10 +408,6 @@ def _wynik():
             </div>
         """, unsafe_allow_html=True)
 
-        st.caption(
-            "Wartości dla wybranej porcji — nie na 100 g/ml. "
-            "Ostrzeżenia o celach dziennych są sprawdzane dla tej porcji przy dodawaniu do dziennika."
-        )
         if st.session_state.get("logged_in") and st.session_state.get("user_id"):
             st.markdown("#### Co chcesz zapisać?")
             catalog_signature = _catalog_signature(wynik)
@@ -759,10 +755,6 @@ def show_calculator():
                             key="mod02_nazwa",
                         )
                         st.markdown(f"**Wartości na {podstawa}**")
-                        st.caption(
-                            "Te dane są sprawdzane niezależnie od wielkości porcji. "
-                            "Zmiana gramatury nie zmienia wartości zapisanych na 100 g/ml."
-                        )
                         c1, c2 = st.columns(2, gap="small")
                         with c1:
                             kcal = st.number_input(
@@ -792,11 +784,6 @@ def show_calculator():
                             f"Wielkość porcji ({jednostka})",
                             min_value=0.01, step=0.1, format="%.2f",
                             key=ilosc_key,
-                        )
-                        st.caption(
-                            "Po obliczeniu wartości zostaną przeliczone dla całej porcji. "
-                            "Ostrzeżenia o celach dziennych sprawdzimy dopiero przy dodawaniu "
-                            "porcji do dziennika."
                         )
 
                         oblicz = st.form_submit_button(
