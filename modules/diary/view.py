@@ -228,6 +228,8 @@ def _render_pending_goal_warning(selected_date: date, user_id: int) -> None:
         except (ValueError, sqlite3.Error, RuntimeError) as error:
             st.error(f"Nie udało się zapisać wpisu: {error}")
     elif cancel:
+        if pending["kind"] in ("manual_add", "calculator_transfer"):
+            st.session_state["mod04_expand_entry_form"] = True
         st.session_state.pop(_PENDING_GOAL_WARNING_KEY, None)
         st.rerun()
 
@@ -767,7 +769,11 @@ def render_diary_module(user_id: int, section: str = "Dziennik") -> None:
     if section == "Dziennik":
         _render_pending_goal_warning(selected_date, normalized_user_id)
         _render_quick_add(selected_date, normalized_user_id)
-        with st.expander("Dodaj wpis ręcznie lub przenieś wynik kalkulatora"):
+        expand_entry_form = st.session_state.pop("mod04_expand_entry_form", False)
+        with st.expander(
+            "Dodaj wpis ręcznie lub przenieś wynik kalkulatora",
+            expanded=expand_entry_form,
+        ):
             _render_add_entry_form(selected_date, normalized_user_id)
         st.divider()
         _render_entries_list(selected_date, normalized_user_id)
