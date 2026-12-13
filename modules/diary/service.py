@@ -53,8 +53,8 @@ def calculate_goal_warnings(
     """Return daily goal warnings for the projected totals after an entry change.
 
     base_totals excludes the edited entry when editing. previous_totals is the
-    full total before the edit, so reducing an already-high value does not
-    trigger a new warning.
+    full total before the change, so a nutrient that does not increase does
+    not trigger a new warning just because the day was already over its limit.
     """
     warnings: list[dict[str, Any]] = []
     for nutrient, (label, unit, tolerance) in GOAL_WARNING_THRESHOLDS.items():
@@ -111,7 +111,7 @@ def get_daily_goal_warnings(
         raise ValueError("Data wpisu musi być obiektem date.")
 
     entries = get_diary_entries(target_date, uid)
-    previous_totals = calculate_daily_summary(entries) if exclude_entry_id is not None else None
+    previous_totals = calculate_daily_summary(entries)
     if exclude_entry_id is not None:
         entries = [
             entry for entry in entries
