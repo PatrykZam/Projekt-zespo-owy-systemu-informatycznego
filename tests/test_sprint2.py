@@ -49,9 +49,11 @@ class TestNutritionValidation(unittest.TestCase):
         result = validate_nutrition_values(569, 34, 33, 34, "g")
         self.assertFalse(result["energy_warning"])
 
-    def test_dla_100_ml_nie_ma_blokady_sumy_masy(self):
-        result = validate_nutrition_values(1700, 100, 100, 100, "ml")
-        self.assertFalse(result["energy_warning"])
+    def test_dla_100_ml_nie_ma_blokady_sumy_masy_ale_jest_ostrzezenie(self):
+        # Nie znamy gęstości produktu, ale nadal porównujemy kalorie z 4-4-9.
+        result = validate_nutrition_values(100, 100, 100, 100, "ml")
+        self.assertTrue(result["energy_warning"])
+        self.assertEqual(result["estimated_kcal"], 1700.0)
 
     def test_wartosci_ujemne_i_nieskonczone_sa_odrzucane(self):
         for values in (
