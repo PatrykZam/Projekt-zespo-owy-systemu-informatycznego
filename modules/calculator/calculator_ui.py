@@ -459,6 +459,7 @@ def _wynik():
                 st.session_state.pop("mod02_pending_goal_warning", None)
                 pending_goal_warning = None
 
+            goal_check_failed = False
             if pending_goal_warning:
                 try:
                     refreshed_warnings = get_daily_goal_warnings(
@@ -474,6 +475,7 @@ def _wynik():
                 except (ValueError, sqlite3.Error) as error:
                     st.error(f"Nie udało się ponownie sprawdzić celów dziennych: {error}")
                     refreshed_warnings = pending_goal_warning["warnings"]
+                    goal_check_failed = True
 
                 if not refreshed_warnings:
                     st.session_state.pop("mod02_pending_goal_warning", None)
@@ -508,6 +510,7 @@ def _wynik():
                         type="primary",
                         use_container_width=True,
                         key="mod02_confirm_goal_warning",
+                        disabled=goal_check_failed,
                     )
                 with cancel_col:
                     cancel_warning = st.button(
