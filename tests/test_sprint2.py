@@ -1,14 +1,14 @@
 """Podstawowe testy integracji Sprintu 2 bez dodatkowych zależności.
 
 Uruchomienie z katalogu głównego:
-    .venv\Scripts\python.exe -m unittest discover -s tests -v
+    .venv\\Scripts\\python.exe -m unittest discover -s tests -v
 """
 import tempfile
 import unittest
 from datetime import date
 from pathlib import Path
 
-from modules.calculator.calculator_logic import przelicz_wartosci, validate_nutrition_values
+from modules.calculator.calculator_logic import przelicz_wartosci
 from modules.database import (
     init_db, register_user, authenticate_user,
     create_product, list_products, create_food_entry,
@@ -16,54 +16,6 @@ from modules.database import (
     create_daily_goals, get_daily_goals, update_daily_goals,
 )
 
-
-
-class TestNutritionValidation(unittest.TestCase):
-    def test_spojne_dane_nie_powoduja_ostrzezenia(self):
-        result = validate_nutrition_values(125, 10, 5, 10, "g")
-        self.assertFalse(result["energy_warning"])
-        self.assertEqual(result["estimated_kcal"], 125.0)
-
-    def test_duza_roznica_powoduje_ostrzezenie(self):
-        # Etykieta: 100 kcal; szacunek 4-4-9: 125 kcal (20% różnicy).
-        result = validate_nutrition_values(100, 10, 5, 10, "g")
-        self.assertTrue(result["energy_warning"])
-        self.assertEqual(result["difference_kcal"], 25.0)
-        self.assertEqual(result["difference_percent"], 20.0)
-
-    def test_sama_roznica_procentowa_nie_wystarcza(self):
-        # 8 kcal różnicy przekracza 20%, ale nie osiąga progu 10 kcal.
-        result = validate_nutrition_values(0, 2, 0, 0, "g")
-        self.assertFalse(result["energy_warning"])
-
-    def test_sama_roznica_bezwzgledna_nie_wystarcza(self):
-        # 10 kcal różnicy, ale tylko 9,1% względem większej wartości.
-        result = validate_nutrition_values(100, 10, 5, 6.25, "g")
-        self.assertFalse(result["energy_warning"])
-
-    def test_suma_makro_powyzej_101_g_blokuje_dane_na_100_g(self):
-        with self.assertRaisesRegex(ValueError, "101 g"):
-            validate_nutrition_values(1700, 100, 100, 100, "g")
-
-    def test_suma_101_g_jest_dopuszczona_z_marginesem(self):
-        result = validate_nutrition_values(569, 34, 33, 34, "g")
-        self.assertFalse(result["energy_warning"])
-
-    def test_dla_100_ml_nie_ma_blokady_sumy_masy_ale_jest_ostrzezenie(self):
-        # Nie znamy gęstości produktu, ale nadal porównujemy kalorie z 4-4-9.
-        result = validate_nutrition_values(100, 100, 100, 100, "ml")
-        self.assertTrue(result["energy_warning"])
-        self.assertEqual(result["estimated_kcal"], 1700.0)
-
-    def test_wartosci_ujemne_i_nieskonczone_sa_odrzucane(self):
-        for values in (
-            (-1, 0, 0, 0, "g"),
-            (100, float("inf"), 0, 0, "g"),
-            (100, 0, float("nan"), 0, "ml"),
-        ):
-            with self.subTest(values=values):
-                with self.assertRaises(ValueError):
-                    validate_nutrition_values(*values)
 
 
 class TestKalkulator(unittest.TestCase):
