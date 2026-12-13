@@ -6,7 +6,7 @@ import sqlite3
 
 import streamlit as st
 
-from modules.calculator.calculator_logic import przelicz_wartosci
+from modules.calculator.calculator_logic import przelicz_wartosci, validate_nutrition_values
 from modules.database import create_food_entry, create_product, list_products, update_product
 
 
@@ -43,8 +43,37 @@ def _nutrition_values(wynik):
     }
 
 
+def _validate_wynik(wynik):
+    """Waliduj dane z etykiety zapisane w formacie wyniku MOD-02."""
+    reference_unit = "g" if wynik["podstawa"] == "100 g" else "ml"
+    nutrition = wynik["wartosci_na_100"]
+    return validate_nutrition_values(
+        nutrition["kcal"],
+        nutrition["bialko"],
+        nutrition["tluszcze"],
+        nutrition["weglowodany"],
+        reference_unit,
+    )
+
+
+def _warning_energy_text(wynik, validation):
+    reference = wynik["podstawa"]
+    entered_kcal = float(wynik["wartosci_na_100"]["kcal"])
+    return (
+        f"Kalorie z etykiety ({entered_kcal:.1f} kcal / {reference}) "
+        f"różnią się od szacunku 4–4–9 "
+        f"({validation['estimated_kcal']:.1f} kcal / {reference}) "
+        f"o {validation['difference_kcal']:.1f} kcal "
+        f"({validation['difference_percent']:.1f}%). "
+        "Sprawdź dane z opakowania. Różnica może wynikać także z błonnika, "
+        "polioli lub innych składników energetycznych. "
+        "Możesz kontynuować zapis, jeżeli wartości zostały poprawnie przepisane."
+    )
+
+
 def _save_product_to_catalog(wynik):
     """Zapis do products bez tworzenia wpisu w food_entries."""
+    _validate_wynik(wynik)
     user_id = int(st.session_state["user_id"])
     product = _find_existing_product(wynik)
     values = _nutrition_values(wynik)
@@ -59,6 +88,7 @@ def _save_product_to_catalog(wynik):
 
 def _save_result_to_diary(wynik, consumed_on):
     """Zapis samej porcji do food_entries, bez dopisywania do katalogu."""
+    _validate_wynik(wynik)
     user_id = int(st.session_state["user_id"])
     product = _find_existing_product(wynik)
     product_id = None
@@ -337,6 +367,15 @@ def _wynik():
             """, unsafe_allow_html=True)
             return
 
+        try:
+            nutrition_validation = _validate_wynik(wynik)
+        except ValueError as error:
+            nutrition_validation = None
+            st.error(f"Nie można zapisać tych danych: {error}")
+        else:
+            if nutrition_validation["energy_warning"]:
+                st.warning(_warning_energy_text(wynik, nutrition_validation))
+
         produkt = escape(str(wynik["nazwa"]))
         porcja = escape(f"{formatuj(wynik['ilosc'])} {wynik['jednostka']}")
         st.markdown(
@@ -382,7 +421,7 @@ def _wynik():
             if st.button(
                 "Zapisz w moich produktach",
                 use_container_width=True,
-                disabled=saved_to_catalog,
+                disabled=saved_to_catalog or nutrition_validation is None,
                 key="mod02_save_catalog",
             ):
                 try:
@@ -414,7 +453,7 @@ def _wynik():
                 "Dodaj porcję do dziennika",
                 type="primary",
                 use_container_width=True,
-                disabled=saved_to_diary,
+                disabled=saved_to_diary or nutrition_validation is None,
                 key="mod02_zapisz_do_dziennika",
             ):
                 try:
@@ -503,6 +542,13 @@ def _saved_products_view():
                 )
             if submitted:
                 try:
+                    validate_nutrition_values(
+                        product["kcal_per_100"],
+                        product["protein_g_per_100"],
+                        product["fat_g_per_100"],
+                        product["carbs_g_per_100"],
+                        reference,
+                    )
                     calculated = przelicz_wartosci(
                         product["kcal_per_100"],
                         product["protein_g_per_100"],
@@ -653,6 +699,10 @@ def show_calculator():
                             wyczysc_wynik()
                         else:
                             try:
+                                validate_nutrition_values(
+                                    kcal, bialko, tluszcze, weglowodany,
+                                    "g" if podstawa == "100 g" else "ml",
+                                )
                                 wyniki = przelicz_wartosci(
                                     kcal, bialko, tluszcze, weglowodany,
                                     ilosc, jednostka,
