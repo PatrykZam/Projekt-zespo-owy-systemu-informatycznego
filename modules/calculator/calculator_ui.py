@@ -8,6 +8,7 @@ import streamlit as st
 
 from modules.calculator.calculator_logic import przelicz_wartosci, validate_nutrition_values
 from modules.database import create_food_entry, create_product, list_products, update_product
+from modules.diary.service import get_daily_goal_warnings
 
 
 def formatuj(liczba):
@@ -449,7 +450,57 @@ def _wynik():
             )
             if saved_to_diary:
                 st.success(f"Porcja dodana do dziennika na {consumed_on:%d.%m.%Y}.")
-            if st.button(
+            pending_goal_warning = st.session_state.get("mod02_pending_goal_warning")
+            if (
+                pending_goal_warning
+                and pending_goal_warning.get("signature") != save_signature
+            ):
+                st.session_state.pop("mod02_pending_goal_warning", None)
+                pending_goal_warning = None
+
+            if pending_goal_warning:
+                st.warning(
+                    "Dodanie tej porcji spowoduje przekroczenie ustalonych "
+                    "progów dziennych:"
+                )
+                for item in pending_goal_warning["warnings"]:
+                    st.markdown(
+                        f'**{item["label"]}:** {item["projected"]:.1f} / '
+                        f'{item["goal"]:.1f} {item["unit"]} — przekroczenie o '
+                        f'{item["excess"]:.1f} {item["unit"]}.'
+                    )
+                st.caption(
+                    "To informacja, a nie blokada. Możesz dodać porcję mimo "
+                    "ostrzeżenia albo wrócić bez zapisywania."
+                )
+                confirm_col, cancel_col = st.columns(2)
+                with confirm_col:
+                    confirm_warning = st.button(
+                        "Dodaj mimo ostrzeżenia",
+                        type="primary",
+                        use_container_width=True,
+                        key="mod02_confirm_goal_warning",
+                    )
+                with cancel_col:
+                    cancel_warning = st.button(
+                        "Wróć bez zapisywania",
+                        use_container_width=True,
+                        key="mod02_cancel_goal_warning",
+                    )
+
+                if confirm_warning:
+                    try:
+                        entry_id = _save_result_to_diary(wynik, consumed_on)
+                        st.session_state["mod02_saved_entry_id"] = entry_id
+                        st.session_state["mod02_saved_signature"] = save_signature
+                        st.session_state.pop("mod02_pending_goal_warning", None)
+                        st.rerun()
+                    except (ValueError, sqlite3.Error, RuntimeError) as error:
+                        st.error(f"Nie udało się dodać porcji do dziennika: {error}")
+                elif cancel_warning:
+                    st.session_state.pop("mod02_pending_goal_warning", None)
+                    st.rerun()
+            elif st.button(
                 "Dodaj porcję do dziennika",
                 type="primary",
                 use_container_width=True,
@@ -457,6 +508,23 @@ def _wynik():
                 key="mod02_zapisz_do_dziennika",
             ):
                 try:
+                    warnings = get_daily_goal_warnings(
+                        consumed_on,
+                        {
+                            "calories": float(wynik["kcal"]),
+                            "protein": float(wynik["bialko"]),
+                            "fat": float(wynik["tluszcze"]),
+                            "carbs": float(wynik["weglowodany"]),
+                        },
+                        int(st.session_state["user_id"]),
+                    )
+                    if warnings:
+                        st.session_state["mod02_pending_goal_warning"] = {
+                            "signature": save_signature,
+                            "warnings": warnings,
+                        }
+                        st.rerun()
+
                     entry_id = _save_result_to_diary(wynik, consumed_on)
                     st.session_state["mod02_saved_entry_id"] = entry_id
                     st.session_state["mod02_saved_signature"] = save_signature
