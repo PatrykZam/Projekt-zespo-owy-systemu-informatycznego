@@ -450,6 +450,7 @@ def _wynik():
             )
             if saved_to_diary:
                 st.success(f"Porcja dodana do dziennika na {consumed_on:%d.%m.%Y}.")
+                st.session_state.pop("mod02_pending_goal_warning", None)
             pending_goal_warning = st.session_state.get("mod02_pending_goal_warning")
             if (
                 pending_goal_warning
