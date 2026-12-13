@@ -117,6 +117,7 @@ def _commit_pending_diary_action(pending: dict[str, Any]) -> str:
         signature = _calculator_save_signature(result, selected_date, user_id)
         st.session_state["mod02_saved_signature"] = signature
         st.session_state["mod02_saved_entry_id"] = saved["id"]
+        st.session_state.pop("mod02_pending_goal_warning", None)
         return f'Dodano „{result["product_name"]}” do dnia {selected_date.isoformat()}.'
 
     if kind == "edit":
