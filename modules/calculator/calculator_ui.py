@@ -460,6 +460,33 @@ def _wynik():
                 pending_goal_warning = None
 
             if pending_goal_warning:
+                try:
+                    refreshed_warnings = get_daily_goal_warnings(
+                        consumed_on,
+                        {
+                            "calories": float(wynik["kcal"]),
+                            "protein": float(wynik["bialko"]),
+                            "fat": float(wynik["tluszcze"]),
+                            "carbs": float(wynik["weglowodany"]),
+                        },
+                        int(st.session_state["user_id"]),
+                    )
+                except (ValueError, sqlite3.Error) as error:
+                    st.error(f"Nie udało się ponownie sprawdzić celów dziennych: {error}")
+                    refreshed_warnings = pending_goal_warning["warnings"]
+
+                if not refreshed_warnings:
+                    st.session_state.pop("mod02_pending_goal_warning", None)
+                    pending_goal_warning = None
+                    st.info(
+                        "Aktualny bilans nie wymaga już potwierdzenia. "
+                        "Kliknij ponownie, aby dodać porcję."
+                    )
+                else:
+                    pending_goal_warning["warnings"] = refreshed_warnings
+                    st.session_state["mod02_pending_goal_warning"] = pending_goal_warning
+
+            if pending_goal_warning:
                 st.warning(
                     "Dodanie tej porcji spowoduje przekroczenie ustalonych "
                     "progów dziennych:"
