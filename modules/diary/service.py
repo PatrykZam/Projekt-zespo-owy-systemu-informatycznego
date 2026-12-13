@@ -9,6 +9,8 @@ from __future__ import annotations
 from datetime import date, timedelta
 from typing import Any
 
+from modules.calculator.calculator_logic import validate_nutrition_values
+
 from modules.database import (
     create_daily_goals,
     create_food_entry,
@@ -123,6 +125,16 @@ def save_calculator_entry(
     nutrients = result.get("nutrition_per_100")
     if reference_unit not in ("g", "ml") or not isinstance(nutrients, dict):
         raise ValueError("Wynik kalkulatora nie zawiera danych produktu na 100 g/ml.")
+
+    # Ostrzeżenie energetyczne nie blokuje zapisu; blokada dotyczy tylko
+    # fizycznie niemożliwej sumy makroskładników dla wartości na 100 g.
+    validate_nutrition_values(
+        nutrients["kcal"],
+        nutrients["protein_g"],
+        nutrients["fat_g"],
+        nutrients["carbs_g"],
+        reference_unit,
+    )
 
     product_values = {
         "kcal_per_100": float(nutrients["kcal"]),
