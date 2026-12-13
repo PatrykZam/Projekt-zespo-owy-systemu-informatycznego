@@ -190,6 +190,40 @@ def _render_pending_goal_warning(selected_date: date, user_id: int) -> None:
         st.session_state.pop(_PENDING_GOAL_WARNING_KEY, None)
         return
 
+    nutrient_data = (
+        pending["data"]["result"]
+        if pending["kind"] == "calculator_transfer"
+        else pending["data"]
+    )
+    try:
+        refreshed_warnings = get_daily_goal_warnings(
+            selected_date,
+            {
+                "calories": float(nutrient_data["calories"]),
+                "protein": float(nutrient_data["protein"]),
+                "fat": float(nutrient_data["fat"]),
+                "carbs": float(nutrient_data["carbs"]),
+            },
+            user_id,
+            exclude_entry_id=pending.get("entry_id"),
+        )
+    except (ValueError, sqlite3.Error) as error:
+        st.error(f"Nie udało się ponownie sprawdzić celów dziennych: {error}")
+        st.stop()
+
+    if not refreshed_warnings:
+        if pending["kind"] in ("manual_add", "calculator_transfer"):
+            st.session_state["mod04_expand_entry_form"] = True
+        st.session_state.pop(_PENDING_GOAL_WARNING_KEY, None)
+        st.info(
+            "Aktualny bilans nie wymaga już potwierdzenia. "
+            "Możesz ponownie wybrać zapisanie porcji."
+        )
+        return
+
+    pending["warnings"] = refreshed_warnings
+    st.session_state[_PENDING_GOAL_WARNING_KEY] = pending
+
     st.warning(
         "Dodanie lub zmiana tej porcji spowoduje przekroczenie ustalonych "
         "progów dziennych:"
