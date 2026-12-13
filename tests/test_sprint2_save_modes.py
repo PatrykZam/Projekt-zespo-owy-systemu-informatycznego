@@ -37,6 +37,21 @@ INVALID_RESULT = {
 }
 
 
+WARNING_RESULT = {
+    **RESULT,
+    "kcal": 200.0,
+    "bialko": 20.0,
+    "tluszcze": 10.0,
+    "weglowodany": 20.0,
+    "wartosci_na_100": {
+        "kcal": 100.0,
+        "bialko": 10.0,
+        "tluszcze": 5.0,
+        "weglowodany": 10.0,
+    },
+}
+
+
 class TestImpossibleNutritionDoesNotSave(unittest.TestCase):
     def test_invalid_mass_sum_does_not_save_product(self):
         with ExitStack() as stack:
@@ -55,6 +70,27 @@ class TestImpossibleNutritionDoesNotSave(unittest.TestCase):
             with self.assertRaises(ValueError):
                 ui._save_result_to_diary(INVALID_RESULT, date(2026, 12, 7))
             create_entry.assert_not_called()
+
+
+class TestEnergyWarningDoesNotBlockSave(unittest.TestCase):
+    def test_energy_warning_does_not_block_catalog_save(self):
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(ui.st, "session_state", {"user_id": 7}))
+            stack.enter_context(patch.object(ui, "list_products", return_value=[]))
+            save_product = stack.enter_context(patch.object(ui, "create_product", return_value=92))
+            self.assertEqual(ui._save_product_to_catalog(WARNING_RESULT), 92)
+            save_product.assert_called_once()
+
+    def test_energy_warning_does_not_block_diary_save(self):
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(ui.st, "session_state", {"user_id": 7}))
+            stack.enter_context(patch.object(ui, "list_products", return_value=[]))
+            save_entry = stack.enter_context(patch.object(ui, "create_food_entry", return_value=47))
+            self.assertEqual(
+                ui._save_result_to_diary(WARNING_RESULT, date(2026, 12, 7)),
+                47,
+            )
+            save_entry.assert_called_once()
 
 
 class TestSeparateSaveModes(unittest.TestCase):
