@@ -7,7 +7,10 @@ canonical names and integer identifiers used by the database layer.
 from __future__ import annotations
 
 from datetime import date, timedelta
+import math
 from typing import Any
+
+from modules.calculator.calculator_logic import validate_nutrition_values
 
 from modules.database import (
     create_daily_goals,
@@ -28,6 +31,101 @@ DEFAULT_GOALS: dict[str, float] = {
     "fat": 70.0,
     "carbs": 250.0,
 }
+
+
+# Tolerancje ponad cel dzienny, zanim aplikacja poprosi o potwierdzenie.
+# Białko jest celem minimalnym; ostrzegamy dopiero przy wyraźnym przekroczeniu.
+GOAL_WARNING_THRESHOLDS: dict[str, tuple[str, str, float]] = {
+    "calories": ("Kalorie", "kcal", 50.0),
+    "fat": ("Tłuszcze", "g", 3.0),
+    "carbs": ("Węglowodany", "g", 5.0),
+    "protein": ("Białko", "g", 40.0),
+}
+
+
+def calculate_goal_warnings(
+    base_totals: dict[str, float],
+    proposed_values: dict[str, float],
+    goals: dict[str, float],
+    *,
+    previous_totals: dict[str, float] | None = None,
+) -> list[dict[str, Any]]:
+    """Return daily goal warnings for the projected totals after an entry change.
+
+    base_totals excludes the edited entry when editing. previous_totals is the
+    full total before the change, so a nutrient that does not increase does
+    not trigger a new warning just because the day was already over its limit.
+    """
+    warnings: list[dict[str, Any]] = []
+    for nutrient, (label, unit, tolerance) in GOAL_WARNING_THRESHOLDS.items():
+        try:
+            base_value = float(base_totals.get(nutrient, 0.0))
+            portion_value = float(proposed_values[nutrient])
+            goal_value = float(goals[nutrient])
+            previous_value = (
+                float(previous_totals[nutrient])
+                if previous_totals is not None
+                else None
+            )
+        except (KeyError, TypeError, ValueError) as error:
+            raise ValueError("Nie można sprawdzić przewidywanego bilansu dziennego.") from error
+
+        if not all(
+            math.isfinite(value)
+            for value in (base_value, portion_value, goal_value)
+        ) or (previous_value is not None and not math.isfinite(previous_value)):
+            raise ValueError("Wartości bilansu i celów muszą być liczbami skończonymi.")
+        if base_value < 0 or portion_value < 0 or goal_value < 0:
+            raise ValueError("Wartości bilansu i celów nie mogą być ujemne.")
+
+        projected_value = round(base_value + portion_value, 1)
+        if projected_value <= goal_value + tolerance + 1e-9:
+            continue
+        if previous_value is not None and projected_value <= previous_value + 1e-9:
+            continue
+
+        warnings.append(
+            {
+                "nutrient": nutrient,
+                "label": label,
+                "unit": unit,
+                "projected": projected_value,
+                "goal": round(goal_value, 1),
+                "excess": round(projected_value - goal_value, 1),
+                "tolerance": tolerance,
+            }
+        )
+    return warnings
+
+
+def get_daily_goal_warnings(
+    target_date: date,
+    proposed_values: dict[str, float],
+    user_id: int,
+    *,
+    exclude_entry_id: int | None = None,
+) -> list[dict[str, Any]]:
+    """Check whether adding/replacing one diary entry exceeds a daily goal tolerance."""
+    uid = _validate_user_id(user_id)
+    if not isinstance(target_date, date):
+        raise ValueError("Data wpisu musi być obiektem date.")
+
+    entries = get_diary_entries(target_date, uid)
+    previous_totals = calculate_daily_summary(entries)
+    if exclude_entry_id is not None:
+        entries = [
+            entry for entry in entries
+            if int(entry["id"]) != int(exclude_entry_id)
+        ]
+
+    base_totals = calculate_daily_summary(entries)
+    goals = get_daily_goals(uid)
+    return calculate_goal_warnings(
+        base_totals,
+        proposed_values,
+        goals,
+        previous_totals=previous_totals,
+    )
 
 
 def _validate_user_id(user_id: int) -> int:
@@ -123,6 +221,16 @@ def save_calculator_entry(
     nutrients = result.get("nutrition_per_100")
     if reference_unit not in ("g", "ml") or not isinstance(nutrients, dict):
         raise ValueError("Wynik kalkulatora nie zawiera danych produktu na 100 g/ml.")
+
+    # Ostrzeżenie energetyczne nie blokuje zapisu; blokada dotyczy tylko
+    # fizycznie niemożliwej sumy makroskładników dla wartości na 100 g.
+    validate_nutrition_values(
+        nutrients["kcal"],
+        nutrients["protein_g"],
+        nutrients["fat_g"],
+        nutrients["carbs_g"],
+        reference_unit,
+    )
 
     product_values = {
         "kcal_per_100": float(nutrients["kcal"]),

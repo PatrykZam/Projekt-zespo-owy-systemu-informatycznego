@@ -1,7 +1,7 @@
 """Podstawowe testy integracji Sprintu 2 bez dodatkowych zależności.
 
 Uruchomienie z katalogu głównego:
-    .venv\Scripts\python.exe -m unittest discover -s tests -v
+    .venv\\Scripts\\python.exe -m unittest discover -s tests -v
 """
 import tempfile
 import unittest
@@ -15,6 +15,7 @@ from modules.database import (
     list_food_entries, update_food_entry, delete_food_entry,
     create_daily_goals, get_daily_goals, update_daily_goals,
 )
+
 
 
 class TestKalkulator(unittest.TestCase):

@@ -25,6 +25,7 @@ RESULT = {
 }
 
 
+
 class TestSeparateSaveModes(unittest.TestCase):
     def test_saving_catalog_does_not_add_food_entry(self):
         with ExitStack() as stack:

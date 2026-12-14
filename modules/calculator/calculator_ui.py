@@ -6,8 +6,9 @@ import sqlite3
 
 import streamlit as st
 
-from modules.calculator.calculator_logic import przelicz_wartosci
+from modules.calculator.calculator_logic import przelicz_wartosci, validate_nutrition_values
 from modules.database import create_food_entry, create_product, list_products, update_product
+from modules.diary.service import get_daily_goal_warnings
 
 
 def formatuj(liczba):
@@ -43,8 +44,37 @@ def _nutrition_values(wynik):
     }
 
 
+def _validate_wynik(wynik):
+    """Waliduj dane z etykiety zapisane w formacie wyniku MOD-02."""
+    reference_unit = "g" if wynik["podstawa"] == "100 g" else "ml"
+    nutrition = wynik["wartosci_na_100"]
+    return validate_nutrition_values(
+        nutrition["kcal"],
+        nutrition["bialko"],
+        nutrition["tluszcze"],
+        nutrition["weglowodany"],
+        reference_unit,
+    )
+
+
+def _warning_energy_text(wynik, validation):
+    reference = wynik["podstawa"]
+    entered_kcal = float(wynik["wartosci_na_100"]["kcal"])
+    return (
+        f"Kalorie z etykiety ({entered_kcal:.1f} kcal / {reference}) "
+        f"różnią się od szacunku 4–4–9 "
+        f"({validation['estimated_kcal']:.1f} kcal / {reference}) "
+        f"o {validation['difference_kcal']:.1f} kcal "
+        f"({validation['difference_percent']:.1f}%). "
+        "Sprawdź dane z opakowania. Różnica może wynikać także z błonnika, "
+        "polioli lub innych składników energetycznych. "
+        "Możesz kontynuować zapis, jeżeli wartości zostały poprawnie przepisane."
+    )
+
+
 def _save_product_to_catalog(wynik):
     """Zapis do products bez tworzenia wpisu w food_entries."""
+    _validate_wynik(wynik)
     user_id = int(st.session_state["user_id"])
     product = _find_existing_product(wynik)
     values = _nutrition_values(wynik)
@@ -59,6 +89,7 @@ def _save_product_to_catalog(wynik):
 
 def _save_result_to_diary(wynik, consumed_on):
     """Zapis samej porcji do food_entries, bez dopisywania do katalogu."""
+    _validate_wynik(wynik)
     user_id = int(st.session_state["user_id"])
     product = _find_existing_product(wynik)
     product_id = None
@@ -337,6 +368,15 @@ def _wynik():
             """, unsafe_allow_html=True)
             return
 
+        try:
+            nutrition_validation = _validate_wynik(wynik)
+        except ValueError as error:
+            nutrition_validation = None
+            st.error(f"Nie można zapisać tych danych: {error}")
+        else:
+            if nutrition_validation["energy_warning"]:
+                st.warning(_warning_energy_text(wynik, nutrition_validation))
+
         produkt = escape(str(wynik["nazwa"]))
         porcja = escape(f"{formatuj(wynik['ilosc'])} {wynik['jednostka']}")
         st.markdown(
@@ -368,7 +408,6 @@ def _wynik():
             </div>
         """, unsafe_allow_html=True)
 
-        st.caption("Wartości dla wybranej porcji — nie na 100 g/ml.")
         if st.session_state.get("logged_in") and st.session_state.get("user_id"):
             st.markdown("#### Co chcesz zapisać?")
             catalog_signature = _catalog_signature(wynik)
@@ -382,7 +421,7 @@ def _wynik():
             if st.button(
                 "Zapisz w moich produktach",
                 use_container_width=True,
-                disabled=saved_to_catalog,
+                disabled=saved_to_catalog or nutrition_validation is None,
                 key="mod02_save_catalog",
             ):
                 try:
@@ -410,14 +449,112 @@ def _wynik():
             )
             if saved_to_diary:
                 st.success(f"Porcja dodana do dziennika na {consumed_on:%d.%m.%Y}.")
-            if st.button(
+                st.session_state.pop("mod02_pending_goal_warning", None)
+            pending_goal_warning = st.session_state.get("mod02_pending_goal_warning")
+            if (
+                pending_goal_warning
+                and pending_goal_warning.get("signature") != save_signature
+            ):
+                st.session_state.pop("mod02_pending_goal_warning", None)
+                pending_goal_warning = None
+
+            goal_check_failed = False
+            if pending_goal_warning:
+                try:
+                    refreshed_warnings = get_daily_goal_warnings(
+                        consumed_on,
+                        {
+                            "calories": float(wynik["kcal"]),
+                            "protein": float(wynik["bialko"]),
+                            "fat": float(wynik["tluszcze"]),
+                            "carbs": float(wynik["weglowodany"]),
+                        },
+                        int(st.session_state["user_id"]),
+                    )
+                except (ValueError, sqlite3.Error) as error:
+                    st.error(f"Nie udało się ponownie sprawdzić celów dziennych: {error}")
+                    refreshed_warnings = pending_goal_warning["warnings"]
+                    goal_check_failed = True
+
+                if not refreshed_warnings:
+                    st.session_state.pop("mod02_pending_goal_warning", None)
+                    pending_goal_warning = None
+                    st.info(
+                        "Aktualny bilans nie wymaga już potwierdzenia. "
+                        "Kliknij ponownie, aby dodać porcję."
+                    )
+                else:
+                    pending_goal_warning["warnings"] = refreshed_warnings
+                    st.session_state["mod02_pending_goal_warning"] = pending_goal_warning
+
+            if pending_goal_warning:
+                st.warning(
+                    "Dodanie tej porcji spowoduje przekroczenie ustalonych "
+                    "progów dziennych:"
+                )
+                for item in pending_goal_warning["warnings"]:
+                    st.markdown(
+                        f'**{item["label"]}:** {item["projected"]:.1f} / '
+                        f'{item["goal"]:.1f} {item["unit"]} — przekroczenie o '
+                        f'{item["excess"]:.1f} {item["unit"]}.'
+                    )
+                st.caption(
+                    "To informacja, a nie blokada. Możesz dodać porcję mimo "
+                    "ostrzeżenia albo wrócić bez zapisywania."
+                )
+                confirm_col, cancel_col = st.columns(2)
+                with confirm_col:
+                    confirm_warning = st.button(
+                        "Dodaj mimo ostrzeżenia",
+                        type="primary",
+                        use_container_width=True,
+                        key="mod02_confirm_goal_warning",
+                        disabled=goal_check_failed,
+                    )
+                with cancel_col:
+                    cancel_warning = st.button(
+                        "Wróć bez zapisywania",
+                        use_container_width=True,
+                        key="mod02_cancel_goal_warning",
+                    )
+
+                if confirm_warning:
+                    try:
+                        entry_id = _save_result_to_diary(wynik, consumed_on)
+                        st.session_state["mod02_saved_entry_id"] = entry_id
+                        st.session_state["mod02_saved_signature"] = save_signature
+                        st.session_state.pop("mod02_pending_goal_warning", None)
+                        st.rerun()
+                    except (ValueError, sqlite3.Error, RuntimeError) as error:
+                        st.error(f"Nie udało się dodać porcji do dziennika: {error}")
+                elif cancel_warning:
+                    st.session_state.pop("mod02_pending_goal_warning", None)
+                    st.rerun()
+            elif st.button(
                 "Dodaj porcję do dziennika",
                 type="primary",
                 use_container_width=True,
-                disabled=saved_to_diary,
+                disabled=saved_to_diary or nutrition_validation is None,
                 key="mod02_zapisz_do_dziennika",
             ):
                 try:
+                    warnings = get_daily_goal_warnings(
+                        consumed_on,
+                        {
+                            "calories": float(wynik["kcal"]),
+                            "protein": float(wynik["bialko"]),
+                            "fat": float(wynik["tluszcze"]),
+                            "carbs": float(wynik["weglowodany"]),
+                        },
+                        int(st.session_state["user_id"]),
+                    )
+                    if warnings:
+                        st.session_state["mod02_pending_goal_warning"] = {
+                            "signature": save_signature,
+                            "warnings": warnings,
+                        }
+                        st.rerun()
+
                     entry_id = _save_result_to_diary(wynik, consumed_on)
                     st.session_state["mod02_saved_entry_id"] = entry_id
                     st.session_state["mod02_saved_signature"] = save_signature
@@ -503,6 +640,13 @@ def _saved_products_view():
                 )
             if submitted:
                 try:
+                    validate_nutrition_values(
+                        product["kcal_per_100"],
+                        product["protein_g_per_100"],
+                        product["fat_g_per_100"],
+                        product["carbs_g_per_100"],
+                        reference,
+                    )
                     calculated = przelicz_wartosci(
                         product["kcal_per_100"],
                         product["protein_g_per_100"],
@@ -653,6 +797,10 @@ def show_calculator():
                             wyczysc_wynik()
                         else:
                             try:
+                                validate_nutrition_values(
+                                    kcal, bialko, tluszcze, weglowodany,
+                                    "g" if podstawa == "100 g" else "ml",
+                                )
                                 wyniki = przelicz_wartosci(
                                     kcal, bialko, tluszcze, weglowodany,
                                     ilosc, jednostka,
