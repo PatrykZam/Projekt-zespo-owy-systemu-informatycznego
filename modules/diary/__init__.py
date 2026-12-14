@@ -1,3 +1,5 @@
+"""MOD-04 diary, goals and history module."""
+
 from .service import (
     calculate_daily_summary,
     delete_diary_entry,

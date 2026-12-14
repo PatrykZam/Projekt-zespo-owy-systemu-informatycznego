@@ -26,6 +26,25 @@ Szczegółowy opis projektu oraz wymagania funkcjonalne i niefunkcjonalne:
 
 [Harmonogram](docs/harmonogram.md)
 
+[MOD-03 – Dokumentacja bazy danych SQLite](docs/MOD-03-Baza-Danych.md)
+
+[Integracja MOD-01, MOD-02, MOD-03 i MOD-04](docs/INTEGRACJA-MOD-01-02-03-04.md)
+
+## Uruchomienie aplikacji
+
+Z głównego folderu repozytorium:
+
+```powershell
+python -m pip install -r modules/requirements.txt
+python -m streamlit run modules/app.py
+```
+
+Na Windows możesz również uruchomić plik `Uruchom_CalorieTracker.bat`, który tworzy środowisko `.venv`, instaluje zależności i startuje aplikację.
+
+Przy pierwszym uruchomieniu aplikacja automatycznie utworzy plik `calorietracker.db` w głównym folderze projektu. Plik bazy jest lokalny i nie jest dodawany do repozytorium.
+
+Po zalogowaniu można korzystać z pełnego modułu MOD-04: zapisywać, przeglądać, edytować i usuwać wpisy dziennika, ustawiać cele żywieniowe oraz przeglądać historię. Szczegóły integracji i scenariusz ręcznej weryfikacji znajdują się w [dokumentacji integracji MOD-01–MOD-04](docs/INTEGRACJA-MOD-01-02-03-04.md).
+
 ## Status projektu
 
 **W trakcie realizacji**
