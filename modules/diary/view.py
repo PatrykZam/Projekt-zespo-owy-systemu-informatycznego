@@ -1,5 +1,3 @@
-"""Streamlit UI for MOD-04: diary, daily goals and consumption history."""
-
 from __future__ import annotations
 
 import sqlite3
@@ -292,6 +290,14 @@ def _render_quick_add(selected_date: date, user_id: int) -> None:
     except (ValueError, sqlite3.Error) as error:
         st.error(f"Nie udało się odczytać produktów: {error}")
         return
+
+    search_query = st.text_input(
+        "Wyszukaj produkt",
+        value="",
+        placeholder="Wpisz nazwę produktu...",
+        key="mod04_product_search",
+    )
+
     if not products:
         st.caption(
             "Brak produktów w katalogu. Dodaj produkt w kalkulatorze "
@@ -299,7 +305,17 @@ def _render_quick_add(selected_date: date, user_id: int) -> None:
         )
         return
 
-    by_id = {int(p["id"]): p for p in products}
+    query_text = search_query.strip().casefold()
+    filtered_products = (
+        [p for p in products if query_text in str(p.get("name", "")).casefold()]
+        if query_text
+        else products
+    )
+    if not filtered_products:
+        st.caption("Brak produktów pasujących do wyszukiwania.")
+        filtered_products = products
+
+    by_id = {int(p["id"]): p for p in filtered_products}
     product_id = st.selectbox(
         "Wybierz zapisany produkt",
         options=list(by_id),
@@ -672,10 +688,16 @@ def _render_goals_and_summary(selected_date: date, user_id: int) -> None:
         return
 
     summary = calculate_daily_summary(entries)
+    calories_text = (
+        '<div class="ct-ring-wrap" style="flex-direction:column;gap:4px;">'
+        f'<div style="font-size:1.35rem;font-weight:750;">{summary["calories"]:.1f} / {goals["calories"]:.1f} kcal</div>'
+        '<div class="ct-muted">Kalorie</div>'
+        '</div>'
+    )
     st.html(
         '<div class="ct-card"><div class="ct-card-title">Postęp realizacji celów</div>'
         '<div class="ct-dashboard-layout">'
-        + progress_ring(summary["calories"], goals["calories"])
+        + calories_text
         + macro_bars(summary, goals)
         + '</div></div>',
     )
