@@ -829,6 +829,9 @@ def render_diary_module(user_id: int, section: str = "Dziennik") -> None:
             + macro_bars(summary, goals)
             + '</div></div>',
         )
+        # Formularz edycji z Historii również może oczekiwać na potwierdzenie
+        # przekroczenia celu dziennego.
+        _render_pending_goal_warning(selected_date, normalized_user_id)
         _render_entries_list(selected_date, normalized_user_id)
         st.divider()
         _render_history_tab(normalized_user_id)
