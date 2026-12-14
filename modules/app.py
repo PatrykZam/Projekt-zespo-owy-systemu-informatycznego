@@ -1,192 +1,122 @@
-"""Main Streamlit application for CalorieTracker."""
-from collections import defaultdict
-from datetime import date
+"""Główna aplikacja CalorieTracker – spójna nawigacja Sprintu 2."""
 
 import streamlit as st
 
 from modules.auth.auth import show_auth_page
 from modules.calculator.calculator_ui import show_calculator
-from modules.database import (
-    create_daily_goals,
-    delete_food_entry,
-    get_daily_goals,
-    init_db,
-    list_food_entries,
-    update_daily_goals,
-)
+from modules.dashboard import render_dashboard
+from modules.database import init_db
+from modules.diary import render_diary_module
+from modules.ui_style import apply_app_style, page_heading
 
 
 st.set_page_config(
     page_title="CalorieTracker",
     page_icon="🥗",
-    layout="centered",
+    layout="wide",
+    initial_sidebar_state="auto",
 )
+
+PAGES = ("Strona główna", "Kalkulator", "Dziennik", "Cele", "Historia", "Ustawienia")
+LABELS = {
+    "Strona główna": "⌂  Strona główna",
+    "Kalkulator": "▦  Kalkulator",
+    "Dziennik": "☷  Dziennik żywieniowy",
+    "Cele": "◎  Cele",
+    "Historia": "◷  Historia",
+    "Ustawienia": "⚙  Ustawienia",
+}
 
 
 @st.cache_resource
 def initialize_database():
-    """Initialize the persistent SQLite database once per app process."""
     init_db()
     return True
 
 
 def wyloguj():
-    """Clear the authenticated user's session."""
     st.session_state["logged_in"] = False
     st.session_state["username"] = None
     st.session_state["user_id"] = None
     st.session_state["show_login"] = False
-    # Clear calculator drafts/results when the account changes on this session.
-    for key in [key for key in st.session_state if key.startswith("mod02_")]:
-        st.session_state.pop(key, None)
+    st.session_state["ct_page"] = "Kalkulator"
+    for key in list(st.session_state):
+        if key.startswith(("mod02_", "mod04_")):
+            st.session_state.pop(key, None)
     st.rerun()
 
 
-def show_diary_page():
-    """Show entries saved from the calculator, scoped to the logged-in user."""
-    user_id = int(st.session_state["user_id"])
-    st.header("📔 Twój dziennik żywieniowy")
-    selected_date = st.date_input("Data", value=date.today(), key="diary_selected_date")
-    entries = list_food_entries(user_id, consumed_on=selected_date.isoformat())
-
-    if not entries:
-        st.info("Nie masz jeszcze zapisanych produktów dla tego dnia. Dodaj produkt w kalkulatorze.")
-        return
-
-    totals = {
-        "kcal": sum(entry["kcal"] for entry in entries),
-        "protein_g": sum(entry["protein_g"] for entry in entries),
-        "fat_g": sum(entry["fat_g"] for entry in entries),
-        "carbs_g": sum(entry["carbs_g"] for entry in entries),
-    }
-
-    st.subheader("Podsumowanie dnia")
-    c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Kalorie", f'{totals["kcal"]:.0f} kcal')
-    c2.metric("Białko", f'{totals["protein_g"]:.1f} g')
-    c3.metric("Tłuszcze", f'{totals["fat_g"]:.1f} g')
-    c4.metric("Węglowodany", f'{totals["carbs_g"]:.1f} g')
-    st.divider()
-
-    st.subheader("Zapisane produkty")
-    for entry in entries:
-        with st.container(border=True):
-            left, right = st.columns([4, 1])
-            with left:
-                st.markdown(f'**{entry["product_name"]}**')
-                st.caption(
-                    f'{entry["quantity"]:g} {entry["unit"]} · '
-                    f'{entry["kcal"]:.0f} kcal · '
-                    f'B: {entry["protein_g"]:.1f} g · '
-                    f'T: {entry["fat_g"]:.1f} g · '
-                    f'W: {entry["carbs_g"]:.1f} g'
-                )
-            with right:
-                if st.button("Usuń", key=f'delete_entry_{entry["id"]}'):
-                    delete_food_entry(user_id, entry["id"])
-                    st.success("Wpis został usunięty.")
-                    st.rerun()
+def _set_page(page):
+    st.session_state["ct_page"] = page
 
 
-def show_goals_page():
-    """Create/update daily targets and show progress plus recent history."""
-    user_id = int(st.session_state["user_id"])
-    st.header("🎯 Cele i historia")
-    goals = get_daily_goals(user_id)
-
-    st.subheader("Twoje dzienne cele")
-    with st.form("daily_goals_form"):
-        calories = st.number_input(
-            "Kalorie (kcal)", min_value=0.0, step=50.0,
-            value=float(goals["calories"]) if goals else 2000.0,
+def _navigation():
+    """Pionowe menu na komputerze i poziome menu na telefonie."""
+    with st.sidebar:
+        st.markdown(
+            '<div class="ct-brand"><div class="ct-logo">CT</div><div>'
+            '<div class="ct-brand-text">CalorieTracker</div>'
+            '<div class="ct-brand-sub">Twój dzienny bilans</div></div></div>',
+            unsafe_allow_html=True,
         )
-        col1, col2, col3 = st.columns(3)
-        with col1:
-            protein = st.number_input(
-                "Białko (g)", min_value=0.0, step=5.0,
-                value=float(goals["protein_g"]) if goals else 120.0,
+        for page in PAGES:
+            st.button(
+                LABELS[page],
+                key=f"ct_sidebar_{PAGES.index(page)}",
+                type="primary" if st.session_state["ct_page"] == page else "secondary",
+                use_container_width=True,
+                on_click=_set_page,
+                args=(page,),
             )
-        with col2:
-            fat = st.number_input(
-                "Tłuszcze (g)", min_value=0.0, step=5.0,
-                value=float(goals["fat_g"]) if goals else 70.0,
-            )
-        with col3:
-            carbs = st.number_input(
-                "Węglowodany (g)", min_value=0.0, step=5.0,
-                value=float(goals["carbs_g"]) if goals else 220.0,
-            )
-        submitted = st.form_submit_button("Zapisz cele", type="primary")
+        st.divider()
+        st.caption(f'Zalogowano jako: {st.session_state["username"]}')
+        st.caption("Wszystkie wpisy są zapisywane lokalnie w SQLite.")
 
-    if submitted:
-        if goals:
-            update_daily_goals(
-                user_id, calories=calories, protein_g=protein,
-                fat_g=fat, carbs_g=carbs,
-            )
-        else:
-            create_daily_goals(
-                user_id, calories, protein, fat, carbs,
-            )
-        st.success("Cele zostały zapisane w bazie danych.")
-        st.rerun()
+    # Cztery najważniejsze strony obok siebie na telefonie.
+    # Cele pozostają pod przyciskiem na stronie głównej, ustawienia pod ikoną profilu.
+    with st.container(key="ct_mobile_navigation"):
+        cols = st.columns(4, gap="small")
+        for col, (page, label) in zip(
+            cols,
+            (
+                ("Strona główna", "⌂ Start"),
+                ("Kalkulator", "▦ Kalkulator"),
+                ("Dziennik", "☷ Dziennik"),
+                ("Historia", "◷ Historia"),
+            ),
+        ):
+            with col:
+                st.button(
+                    label,
+                    key=f"ct_mobile_{PAGES.index(page)}",
+                    use_container_width=True,
+                    type="primary" if st.session_state["ct_page"] == page else "secondary",
+                    on_click=_set_page,
+                    args=(page,),
+                )
 
-    st.divider()
-    st.subheader("Dzisiejszy postęp")
-    todays_entries = list_food_entries(user_id, consumed_on=date.today().isoformat())
-    totals = {
-        "kcal": sum(entry["kcal"] for entry in todays_entries),
-        "protein_g": sum(entry["protein_g"] for entry in todays_entries),
-        "fat_g": sum(entry["fat_g"] for entry in todays_entries),
-        "carbs_g": sum(entry["carbs_g"] for entry in todays_entries),
-    }
 
-    if goals:
-        metrics = [
-            ("Kalorie", "kcal", "calories", "kcal"),
-            ("Białko", "protein_g", "protein_g", "g"),
-            ("Tłuszcze", "fat_g", "fat_g", "g"),
-            ("Węglowodany", "carbs_g", "carbs_g", "g"),
-        ]
-        for label, consumed_key, goal_key, unit in metrics:
-            consumed = totals[consumed_key]
-            target = goals[goal_key]
-            st.write(f"**{label}:** {consumed:.1f} / {target:.1f} {unit}")
-            if target > 0:
-                st.progress(min(consumed / target, 1.0))
-            else:
-                st.caption("Dla tego składnika nie ustawiono dodatniego celu.")
-    else:
-        st.info("Ustaw cele powyżej, aby zobaczyć postęp.")
 
-    st.divider()
-    st.subheader("Ostatnia historia")
-    all_entries = list_food_entries(user_id)
-    by_day = defaultdict(lambda: {"kcal": 0.0, "protein_g": 0.0, "fat_g": 0.0, "carbs_g": 0.0, "items": 0})
-    for entry in all_entries:
-        day = by_day[entry["consumed_on"]]
-        for field in ("kcal", "protein_g", "fat_g", "carbs_g"):
-            day[field] += entry[field]
-        day["items"] += 1
-
-    history = [
-        {
-            "Data": day,
-            "Produkty": values["items"],
-            "Kalorie (kcal)": round(values["kcal"], 1),
-            "Białko (g)": round(values["protein_g"], 1),
-            "Tłuszcze (g)": round(values["fat_g"], 1),
-            "Węglowodany (g)": round(values["carbs_g"], 1),
-        }
-        for day, values in sorted(by_day.items(), reverse=True)[:14]
-    ]
-    if history:
-        st.dataframe(history, use_container_width=True, hide_index=True)
-    else:
-        st.info("Historia pojawi się po zapisaniu pierwszego produktu.")
+def _account_settings():
+    """Proste ustawienia konta bez udawanych opcji i bez zmiany bazy."""
+    page_heading("Ustawienia konta", "Twój profil i najważniejsze działania.")
+    with st.container(border=True):
+        st.markdown("#### Profil")
+        st.write("Nazwa użytkownika:", st.session_state.get("username") or "—")
+        st.caption("Produkty, wpisy i cele są przypisane do Twojego konta.")
+        if st.button("Edytuj moje cele", key="ct_settings_goals", use_container_width=True):
+            _set_page("Cele")
+            st.rerun()
+    with st.container(border=True):
+        st.markdown("#### Wylogowanie")
+        st.caption("Po wylogowaniu kalkulator pozostanie dostępny w trybie gościa.")
+        if st.button("Wyloguj się", key="ct_settings_logout", use_container_width=True):
+            wyloguj()
 
 
 def main():
+    apply_app_style()
+
     try:
         initialize_database()
     except Exception as error:
@@ -204,6 +134,8 @@ def main():
             st.session_state[key] = default
 
     logged_in = bool(st.session_state["logged_in"])
+    if "ct_page" not in st.session_state:
+        st.session_state["ct_page"] = "Strona główna" if logged_in else "Kalkulator"
 
     if not logged_in and st.session_state["show_login"]:
         if st.button("← Wróć do kalkulatora"):
@@ -212,38 +144,56 @@ def main():
         show_auth_page()
         return
 
-    left, right = st.columns([3, 1], vertical_alignment="center")
-    with left:
-        st.markdown("### 🥗 CalorieTracker")
-    with right:
-        if logged_in:
-            if st.button("Wyloguj się", use_container_width=True):
-                wyloguj()
-        elif st.button("Zaloguj się", type="primary", use_container_width=True):
-            st.session_state["show_login"] = True
-            st.rerun()
+    with st.container(key="ct_top_header"):
+        left, right = st.columns([5, 1.3], vertical_alignment="center")
+        with left:
+            st.markdown(
+                '<div class="ct-brand"><div class="ct-logo">CT</div>'
+                '<div><div class="ct-brand-text">CalorieTracker</div>'
+                '<div class="ct-brand-sub">Prosto licz kalorie i makroskładniki</div>'
+                '</div></div>',
+                unsafe_allow_html=True,
+            )
+        with right:
+            if logged_in:
+                st.button(
+                    "👤", key="ct_account_header",
+                    help="Otwórz ustawienia konta",
+                    use_container_width=True,
+                    on_click=_set_page, args=("Ustawienia",),
+                )
+            elif st.button("Zaloguj się", type="primary", use_container_width=True):
+                st.session_state["show_login"] = True
+                st.rerun()
 
     if not logged_in:
-        st.caption(
-            "Tryb gościa — kalkulator jest dostępny bez konta. "
-            "Zaloguj się, aby zapisywać produkty, prowadzić dziennik i ustawiać cele."
+        st.markdown(
+            '<div class="ct-nav-guest">Tryb gościa · Obliczenia bez konta. '
+            'Zaloguj się, aby zapisywać produkty i prowadzić dziennik.</div>',
+            unsafe_allow_html=True,
         )
         show_calculator()
         return
 
-    with st.sidebar:
-        st.write(f'👤 Zalogowano jako: **{st.session_state["username"]}**')
-        menu = st.radio(
-            "Nawigacja",
-            ["🧮 Kalkulator porcji", "📔 Dziennik żywieniowy", "🎯 Cele i historia"],
-        )
+    user_id = st.session_state.get("user_id")
+    if user_id is None:
+        st.error("Sesja logowania nie zawiera identyfikatora użytkownika. Zaloguj się ponownie.")
+        st.session_state["logged_in"] = False
+        st.stop()
 
-    if menu == "🧮 Kalkulator porcji":
+    _navigation()
+    page = st.session_state["ct_page"]
+    if page == "Strona główna":
+        render_dashboard(int(user_id), str(st.session_state["username"]))
+    elif page == "Kalkulator":
         show_calculator()
-    elif menu == "📔 Dziennik żywieniowy":
-        show_diary_page()
+    elif page in ("Dziennik", "Cele", "Historia"):
+        render_diary_module(int(user_id), section=page)
+    elif page == "Ustawienia":
+        _account_settings()
     else:
-        show_goals_page()
+        _set_page("Strona główna")
+        st.rerun()
 
 
 if __name__ == "__main__":
